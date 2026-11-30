@@ -25,7 +25,7 @@
 | 모델 | ✅ **Task 2 완료.** MobileNetV3 3단계, **학식 test top-1 84.7% / top-3 90.6%**, AI Hub test 83.5% / 93.6% (아래 Task 2 결과) |
 | ONNX | ✅ `runs/mnv3_k71/menu_cnn.onnx` 16.4MB, 71클래스, **τ = 0.45**, PyTorch 대비 최대 오차 8.1e-6·top-1 일치. `web/public/models/`에 배치, 웹에서 로드 확인 |
 | Vercel 배포 | https://ai-project2-henna.vercel.app |
-| Supabase | **프로젝트 없음** |
+| Supabase | ✅ 프로젝트 `AI_project` (Tokyo, 무료) 연결. `0001_init.sql` 실행, 메뉴 72개 입력(71개가 CNN 클래스와 연결), Vercel 환경변수 설정 → 배포 사이트에서 메뉴 72개 로드 확인. 로그인·저장은 아직 확인 전 |
 
 ---
 
@@ -133,7 +133,7 @@
 | 3-2 | ✅ `web/public/models/menu_cnn.onnx`, `menu_cnn.labels.json` 배치 | C | 웹에서 로드됨 |
 | 3-3 | ✅ `web/lib/cnn.ts`: 영역 crop(`lib/tray.ts` `cropRegion`) → 정규화 → `[N,3,224,224]` → 추론 → top-3 | A | 같은 사진에서 Python과 같은 top-1 |
 | 3-4 | ✅ 결과 카드: top-3 후보, 확신도, "확인 필요" 표시, "AI 모델 연결 전" 라벨 제거 | A | PRD F2~F4 |
-| 3-5 | Supabase 프로젝트 생성, 마이그레이션 실행, `menus_seed.csv` 임포트, Vercel 환경변수 | B | 로그인·저장 동작 |
+| 3-5 | ✅ Supabase 프로젝트 생성, 마이그레이션 실행, `menus_seed.csv` 임포트, Vercel 환경변수 (로그인·저장은 확인 전) | B | 로그인·저장 동작 |
 | 3-6 | 저장 시 `predictions`에 예측·확신도·`model_version` 기록 | B | 행이 쌓임 |
 | 3-7 | 식단표 입력 (푸디스트 인스타 등) → 추천 카드 동작 | B | 추천이 식단표 메뉴만 나옴 |
 

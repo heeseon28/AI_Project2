@@ -5,7 +5,7 @@
 
 ## 1. 한 줄 요약
 - 서비스: 학식 식판 사진에서 음식마다 영역을 그리면, 팀이 fine-tuning한 CNN(MobileNetV3-Large)이 브라우저(ONNX Runtime Web)에서 메뉴 top-3를 보여준다 → 사용자가 확정 → 영양을 기록 → 다음 끼니를 추천한다.
-- 진행: Task 1 계획·시제품 완료 → **Task 2 학습·평가 완료(2026-11-30)** → Task 3 웹 연동 **다음 차례** → Task 4 배포·실사용 테스트.
+- 진행: Task 1 계획·시제품 완료 → **Task 2 학습·평가 완료(2026-11-30)** → Task 3 연동 **진행 중**(브라우저 CNN·Supabase 연결 완료, `predictions` 기록·식단표·추천 남음) → Task 4 배포·실사용 테스트.
 
 ## 2. Task 2 최종 결과 (자세한 표는 `PLAN.md` "Task 2 결과")
 | 항목 | 값 |
@@ -30,6 +30,7 @@
 | 라벨링 도구·분담 절차 | `ml/data/label_tool.py`, `ml/data/README.md` "라벨링 나눠 하기" | ✅ |
 | 최종 가중치·ONNX·리포트 | 학습 PC(Windows, RTX 4060 Ti)의 `ml/menu_cnn/runs/mnv3_k71/`: `best.pt`, `menu_cnn.onnx`, `menu_cnn.labels.json`(threshold 0.45), `test_report.json`, `threshold_table.json`, `kentech_test_per_class.csv`, `kentech_test_confusion.csv` | ❌ (`runs/` 제외) |
 | 학습 데이터 | 학습 PC의 `ml/data/raw/menu_cls_256/menu_cls/` (`labels.json` 71개, 옛 67개는 `labels_67.json`, `aihub/`, `kentech/`) | ❌ |
+| Supabase | 프로젝트 `AI_project` (heeseon28 개인 조직, Tokyo, 무료), `https://oqydjkdnkattwkfrwnsa.supabase.co`. 키는 Vercel 환경변수와 각자 `web/.env.local`에만 둔다 | ❌ |
 | 1·2단계 가중치 | 학습 PC의 `runs/mnv3/stage2.pt`(67클래스), `runs/resnet18/stage2.pt` | ❌ |
 
 **AI Hub·인스타 원본과 잘린 학식 이미지는 절대 Git·사이트·공개물에 올리지 않는다.** 학습·평가 전용이다.
@@ -51,17 +52,19 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
 ## 5. 다음 할 일 (우선순위)
 1. **새 4클래스 val·test 라벨 사람 검수** → 바뀌면 §4로 재학습하고 `PLAN.md` 숫자를 갱신한다.
 2. **클래스 목록은 71개로 동기화돼 있다** (`f92dea8`): `menu_classes.csv` 71행, `menus_seed.csv` 72개(71 + 쌀밥), PRD·MODEL_SPEC(+EN) 71클래스, MODEL_SPEC §5에 τ 0.45. 클래스를 또 바꾸면 이 파일들을 같이 고친다.
-3. **Task 3 웹 연동** — ✅ 완료(아래 확인 결과). 남은 것은 Supabase 연결 후 후보 → 메뉴 선택·`predictions` 기록:
+3. **Task 3 웹 연동** — ✅ 완료(아래 확인 결과). Supabase도 연결돼 후보 칩으로 메뉴를 고를 수 있다. 남은 것은 `predictions` 기록:
    - `runs/mnv3_k71/menu_cnn.onnx` + `menu_cnn.labels.json`을 `web/public/models/`에 둔다.
    - `web/lib/cnn.ts`를 만든다: `lib/tray.ts` cropRegion → MODEL_SPEC §6.1 정규화 → `session.run` → softmax top-3.
    - top-1 확률 ≥ `threshold`면 기본 선택, 미만이면 "확인 필요"를 띄운다. "AI 모델 연결 전" 라벨을 제거하고, 로딩이 실패하면 수동 선택을 유지한다.
    - 같은 사진에서 Python과 같은 top-1이 나오는지 확인한다.
    - 확인 결과(맥, Chrome): JS 정규화와 Python 전처리 최대 오차 4.8e-7. 학식 val 430칸을 JS 경로로 돌려 top-1 83.5%·top-3 91.6%, τ 0.45에서 Coverage 80%·Precision 95.6%. 같은 사진·같은 영역에서 브라우저와 Python 모두 top-1 고등어구이 58%로 일치.
-   - Supabase가 없으면 메뉴 목록이 비어 후보는 표시만 되고 고를 수 없다(`menus.model_class_id`로 클래스 → 메뉴 연결).
+   - 클래스 → 메뉴 연결은 `menus.model_class_id`다. Supabase 환경변수가 없으면 메뉴 목록이 비어 후보는 표시만 된다.
    - 배포 전에 `menu_classes.csv`·`labels.json`·DB의 인덱스와 클래스가 같은지 전수 대조한다(MODEL_SPEC §6.3).
 4. **Task 3 DB·로직**:
-   - Supabase를 생성하고 PRD 7절에 맞게 마이그레이션한다(`model_classes`, `model_class_menu_map`, predictions 필드).
-   - 시드를 임포트한다.
+   - ✅ Supabase 생성(2026-11-30), `0001_init.sql` 실행, 메뉴 72개 입력, Vercel 환경변수 설정. 배포 사이트에서 메뉴 72개 로드 확인.
+   - 확인 전: 매직링크 로그인(Authentication → URL Configuration에 `/auth/callback` 두 개 등록함), 기록 저장.
+   - 관리자 지정: 로그인 후 SQL Editor에서 `update profiles set role = 'admin' where id = (select id from auth.users where email = '<이메일>');`
+   - 아직 안 함: PRD 7절과의 차이(`model_classes`, `model_class_menu_map`, predictions 필드). 지금은 `menus.model_class_id` 1:1이다.
    - `lib/nutrition.ts`·`recommend.ts`를 PRD §3.1(KDRI 기본값, 나트륨 제외 점수)로 교체한다.
 5. **추가 데이터**: 팀원 폰으로 찍은 학식 사진(최종 test용), 표본이 적은 반찬 사진.
 6. **Task 4**: 팀 외 5명 실사용, 폰 2종 추론 시간, 사용자 수정률, 최종 보고서.
@@ -79,4 +82,7 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
   - 미들웨어 파일은 `proxy.ts`다.
   - ORT wasm은 jsdelivr `onnxruntime-web@1.31.1`에서 받는다.
   - 사이트는 Supabase 환경변수 없이도 동작해야 한다.
-- `main`에 push하면 Vercel이 자동 배포된다.
+- `main`에 push하면 Vercel이 자동 배포된다. 환경변수를 바꾼 뒤에는 Deployments → ⋯ → Redeploy를 해야 반영된다.
+- Supabase:
+  - `0001_init.sql`은 이미 실행됐다. 다시 돌리면 "already exists"로 실패한다. 스키마 변경은 새 파일(`0002_…sql`)로 한다.
+  - 같은 조직의 `heeseon28's Project`는 다른 앱(숫자 인식으로 보임)의 DB다. `predictions`·`is_admin()`이 겹치니 쓰지 않는다.
