@@ -3,6 +3,7 @@
     python train.py train  [--model mobilenet|resnet18] [--run runs/mnv3]   # 3단계 학습 (학식 데이터 없으면 2단계까지)
     python train.py train  --resume runs/mnv3/stage2.pt --run runs/mnv3     # 1·2단계 건너뛰고 3단계만 (학식 라벨이 늘었을 때)
     python train.py test   --ckpt runs/mnv3/best.pt                          # AI Hub·학식 test 평가
+    python train.py threshold --ckpt runs/mnv3/best.pt                       # 학식 val로 τ 표 (MODEL_SPEC 5) → export --threshold
     python train.py export --ckpt runs/mnv3/best.pt                          # ONNX 변환 + PyTorch와 출력 비교
 
 데이터는 ../data/prepare_dataset.py 가 만든 menu_cls/{aihub,kentech}/{train,val,test}/<class_id>_<메뉴>/ 를 쓴다.
@@ -13,6 +14,7 @@ import argparse
 import json
 import random
 import time
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -165,9 +167,9 @@ def run_stage(name, m, opt, sched, train_dl, val_dl, epochs, patience, dev, n, o
 WORKERS = 4  # 이미지 읽기·증강 프로세스 수 (--workers). GPU 사용률이 낮으면 늘린다
 
 
-def loader(ds, train, bs=64):
+def loader(ds, train, bs=64, sampler=None):
     g = torch.Generator().manual_seed(42)
-    return DataLoader(ds, bs, shuffle=train, num_workers=WORKERS, persistent_workers=WORKERS > 0, generator=g, drop_last=train and len(ds) > bs)
+    return DataLoader(ds, bs, shuffle=train and sampler is None, sampler=sampler, num_workers=WORKERS, persistent_workers=WORKERS > 0, generator=g, drop_last=train and len(ds) > bs)
 
 
 def train(a):
@@ -216,11 +218,18 @@ def train(a):
     if k_train and k_val:
         idx = torch.randperm(len(ai_train), generator=torch.Generator().manual_seed(42))[: len(k_train)].tolist()
         mix = ConcatDataset([k_train, torch.utils.data.Subset(ai_train, idx)])
+        sampler = None
+        if a.balance:  # MODEL_SPEC 4: 학식 안에서 역빈도 샘플링 (학식:AI Hub = 1:1은 그대로)
+            ids = [k_train.target_transform(t) for t in k_train.targets]
+            cnt = Counter(ids)
+            w = [0.5 / (cnt[c] * len(cnt)) for c in ids] + [0.5 / len(idx)] * len(idx)
+            sampler = torch.utils.data.WeightedRandomSampler(w, len(w), generator=torch.Generator().manual_seed(42))
+            log["balance"] = "kentech inverse-frequency"
         head = head_params(m)
         head_ids = {id(p) for p in head}
         opt = torch.optim.AdamW([{"params": [p for p in m.parameters() if id(p) not in head_ids], "lr": 3e-5}, {"params": head, "lr": 3e-4}], weight_decay=1e-4)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epochs3)
-        log["stage3_val_macro_f1"] = run_stage("stage3", m, opt, sched, loader(mix, True), loader(k_val, False), a.epochs3, 3, dev, n, out, a.max_batches)
+        log["stage3_val_macro_f1"] = run_stage("stage3", m, opt, sched, loader(mix, True, sampler=sampler), loader(k_val, False), a.epochs3, 3, dev, n, out, a.max_batches)
         best = "stage3"
     else:
         print("학식 train/val 데이터가 없어 3단계를 건너뜀 (라벨링 후 다시 실행)")
@@ -252,6 +261,32 @@ def test(a):
     Path(a.ckpt).with_name("test_report.json").write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
 
 
+@torch.no_grad()
+def threshold(a):
+    """MODEL_SPEC 5: 학식 val에서 τ별 High-confidence Precision·Coverage·Review Rate·Review Error Rate (분모 0이면 None = N/A)."""
+    dev = device()
+    m, _ = load(Path(a.ckpt), a.model)
+    m.to(dev)
+    ds = folder("kentech", "val", EVAL_TF)
+    assert ds, "학식 val 데이터가 없음"
+    P, Y = [], []
+    for x, y in loader(ds, False):
+        P.append(m(x.to(dev)).float().softmax(1).cpu())
+        Y.append(y)
+    conf, pred = torch.cat(P).max(1)
+    ok = pred == torch.cat(Y)
+    rate = lambda num, den: round(int(num) / int(den), 4) if den else None
+    rows = []
+    print(f"학식 val n={len(ok)}, top-1 {ok.float().mean():.3f}\n  τ    precision coverage review review_err")
+    for t in [i / 20 for i in range(1, 20)]:
+        hi = conf >= t
+        r = {"tau": t, "precision": rate((ok & hi).sum(), hi.sum()), "coverage": rate(hi.sum(), len(ok)),
+             "review_rate": rate((~hi).sum(), len(ok)), "review_error_rate": rate((~ok & ~hi).sum(), (~hi).sum())}
+        rows.append(r)
+        print(f"  {t:.2f}  " + "  ".join("  N/A " if r[k] is None else f"{r[k]:.3f}" for k in list(r)[1:]))
+    Path(a.ckpt).with_name("threshold_table.json").write_text(json.dumps({"n": len(ok), "rows": rows}, indent=1), encoding="utf-8")
+
+
 def export(a):
     m, n = load(Path(a.ckpt), a.model)
     path = Path(a.out)
@@ -275,7 +310,7 @@ def export(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["train", "test", "export"])
+    ap.add_argument("cmd", choices=["train", "test", "threshold", "export"])
     ap.add_argument("--model", choices=["mobilenet", "resnet18"], default="mobilenet")
     ap.add_argument("--run", default=str(HERE / "runs" / "mnv3"))
     ap.add_argument("--ckpt", default=str(HERE / "runs" / "mnv3" / "best.pt"))
@@ -288,6 +323,7 @@ if __name__ == "__main__":
     ap.add_argument("--data", type=Path, default=DATA, help="menu_cls 폴더 (menu_cls_256.zip을 푼 위치)")
     ap.add_argument("--resume", type=Path, help="train: 이 가중치(보통 runs/mnv3/stage2.pt)에서 3단계만")
     ap.add_argument("--workers", type=int, default=WORKERS, help="데이터 로더 프로세스 수 (Colab은 2)")
+    ap.add_argument("--balance", action="store_true", help="3단계에서 학식 클래스 역빈도 샘플링 (희소 클래스 보강)")
     a = ap.parse_args()
     DATA, WORKERS = a.data, a.workers
-    {"train": train, "test": test, "export": export}[a.cmd](a)
+    {"train": train, "test": test, "threshold": threshold, "export": export}[a.cmd](a)

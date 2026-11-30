@@ -32,8 +32,15 @@ $P train.py train --model resnet18 --data $D --run runs/resnet18 --workers 8   #
 # 사진이 있는 PC: (cd ../data && python prepare_dataset.py kentech --photos kentech_photos/instagram_screenshots/food_only_500 --labels kentech_labels.csv && python prepare_dataset.py pack --domain kentech --zip menu_cls_kentech.zip)
 # 학습 PC: 옛 학식 영역을 지우고 ZIP을 menu_cls/의 부모 폴더에 푼다 (labels.json도 새 클래스 목록으로 바뀜)
 rm -rf $D/kentech && unzip -o menu_cls_kentech.zip -d $D/..
-$P train.py train --data $D --run runs/mnv3 --resume runs/mnv3/stage2.pt --workers 8
+$P train.py train --data $D --run runs/mnv3_k71 --resume runs/mnv3/stage2.pt --workers 8   # 클래스가 늘었으면 새 행만 새로 시작
+$P train.py test --data $D --ckpt runs/mnv3_k71/best.pt --workers 8
+$P train.py threshold --data $D --ckpt runs/mnv3_k71/best.pt     # 학식 val τ 표 → threshold_table.json
+$P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/menu_cnn.onnx --threshold 0.45
 ```
+
+- 결과는 새 폴더(`runs/mnv3_k71`)에 둔다. `labels.json`이 71개가 된 뒤로 옛 67클래스 체크포인트는 `test`·`export`에서 크기가 맞지 않는다.
+- τ 규칙: `threshold` 표에서 Precision ≥ 95% 중 Coverage가 가장 큰 τ를 고른다 (MODEL_SPEC 5절, 2026-11-30에는 0.45).
+- `--balance`: 3단계에서 학식 클래스 역빈도 샘플링 (학식:AI Hub 1:1은 유지). 2026-11-30 비교에서 효과가 없어서 기본은 끈다.
 
 ## 1. 데이터 묶기 (로컬, 한 번)
 
@@ -82,15 +89,18 @@ D = '/content/drive/MyDrive/AI_Project2'
 
 | 파일 | 쓰임 |
 |---|---|
-| `runs/mnv3/train_log.json` | 단계별 val macro-F1 |
-| `runs/mnv3/test_report.json` | AI Hub·학식 test top-1/top-3/macro-F1, 혼동 행렬 |
-| `runs/mnv3/menu_cnn.onnx` + `menu_cnn.labels.json` | 웹 `web/public/models/`에 복사 (Task 3). export가 PyTorch와 출력 차이 ≤ 1e-4를 확인한다 |
+| `runs/<run>/train_log.json` | 단계별 val macro-F1 |
+| `runs/<run>/test_report.json` | AI Hub·학식 test top-1/top-3/macro-F1, 혼동 행렬 |
+| `runs/<run>/threshold_table.json` | 학식 val τ별 Precision·Coverage·Review Rate·Review Error Rate |
+| `runs/<run>/menu_cnn.onnx` + `menu_cnn.labels.json` | 웹 `web/public/models/`에 복사 (Task 3). export가 PyTorch와 출력 차이 ≤ 1e-4를 확인한다 |
 
-`threshold`(확인 필요 기준 τ)는 학식 val로 정한 뒤 `export --threshold`로 넣는다. 지금 기본값 0.5는 임시값이다.
+최종 모델은 `runs/mnv3_k71` (71클래스, 3단계, τ 0.45)이다. `runs/`는 Git에 올라가지 않는다. 숫자 결과는 `PLAN.md` "Task 2 결과"에 옮겨 적는다.
 
-`runs/`는 Git에 올라가지 않는다. 숫자 결과는 `PLAN.md` "Task 2 결과"에 옮겨 적는다.
+## 4. 결과
 
-## 4. 지금까지 결과 (2026-11-24, 1·2단계 = AI Hub만)
+**최종 (2026-11-30, 71클래스, 3단계)**: MobileNetV3 학식 test top-1 84.7% / top-3 90.6% / macro-F1 0.624, AI Hub test 83.5% / 93.6%. ONNX 16.4MB, τ 0.45, PC CPU 6칸 13ms. ResNet-18·역빈도 샘플링 비교와 τ 표는 `PLAN.md` "Task 2 결과".
+
+**1·2단계 (2026-11-24, AI Hub만, 67클래스)**:
 
 | 모델 | AI Hub test top-1 | top-3 | macro-F1 | 파라미터 | CPU 6영역 |
 |---|---|---|---|---|---|

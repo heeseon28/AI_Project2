@@ -120,6 +120,8 @@ User Correction Rate는 저장이 완료된 CNN 칸 중 최종 실제 메뉴가 
 
 분모가 0이면 해당 지표를 N/A로 표시한다. High-confidence Prediction Precision과 Coverage의 균형을 팀이 검토하고 선택 근거·표본 수와 함께 τ를 고정한다. Test는 최종 평가에만 사용한다. Softmax 값은 모델 예측 확률로 표시하며 경험적 정답률과 다를 수 있다.
 
+**결정 (2026-11-30): τ = 0.45.** 학식 Validation 398칸에서 High-confidence Prediction Precision ≥ 95%인 τ 중 Coverage가 가장 큰 값이다 (Precision 95.7%, Coverage 81.4%, Review Rate 18.6%, Review Error Rate 67.6%). 전체 표와 근거는 `PLAN.md` "Task 2 결과". 새 학식 전용 4개 클래스의 val 라벨 검수 후 다시 확인한다.
+
 캐시된 모델·준비된 세션에서 휴대폰 2종 이상으로 같은 6칸 배치를 측정한다. 기기·브라우저·반복별 측정값을 함께 보고한다.
 
 | 지표 | 측정 시작 | 측정 종료 | 목표 |
@@ -199,4 +201,4 @@ Next.js가 Vercel 정적 모델을 로드하고 ONNX Runtime Web(wasm)이 브라
 | Task 3 | ONNX, 버전별 라벨 파일, 브라우저 Crop·추론·저장 연동, 기기별 실측 |
 | Task 4 | 사용자 수정 비율 측정, 동의·검수를 통과한 자료로 후속 재학습 |
 
-**미결 사항**은 학식 자료의 클래스별·날짜별 확보량, 분할 및 KENTECH 대표 샘플, 동의 이미지 보관·삭제 세부 정책, 임계값과 실기기 성능이다.
+**미결 사항**은 학식 자료의 클래스별·날짜별 확보량, 분할 및 KENTECH 대표 샘플, 동의 이미지 보관·삭제 세부 정책, 실기기 성능이다. 임계값은 τ = 0.45로 정했다(§5).

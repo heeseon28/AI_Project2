@@ -1,0 +1,80 @@
+# HANDOFF — 학식 코치
+
+다음 작업자(사람 또는 AI 세션)를 위한 인수인계. 기준 시점 **2026-11-30**, 이 문서가 들어간 커밋 기준.
+**읽는 순서:** 이 파일 → `PLAN.md`("현재 상태", "Task 2 결과") → 필요한 부분만 `PRD.md` / `MODEL_SPEC.md`.
+
+## 1. 한 줄 요약
+- 서비스: 학식 식판 사진에서 음식마다 영역을 그리면, 팀이 fine-tuning한 CNN(MobileNetV3-Large)이 브라우저(ONNX Runtime Web)에서 메뉴 top-3를 보여준다 → 사용자가 확정 → 영양을 기록 → 다음 끼니를 추천한다.
+- 진행: Task 1 계획·시제품 완료 → **Task 2 학습·평가 완료(2026-11-30)** → Task 3 웹 연동 **다음 차례** → Task 4 배포·실사용 테스트.
+
+## 2. Task 2 최종 결과 (자세한 표는 `PLAN.md` "Task 2 결과")
+| 항목 | 값 |
+|---|---|
+| 최종 모델 | MobileNetV3-Large, AI Hub 1·2단계 → 학식 3단계, **71클래스** (기존 67 + 학식 전용 그린샐러드·돈까스·단무지·피클·파스타) |
+| 학식 test (404칸, 53클래스) | **top-1 84.7%, top-3 90.6%**, macro-F1 0.624 (목표 70% / 90%) |
+| AI Hub test (6,695장) | top-1 83.5%, top-3 93.6% |
+| τ (기본 선택 임계값) | **0.45**. 학식 val에서 Precision ≥ 95% 중 Coverage 최대 → Precision 95.7%, Coverage 81.4% |
+| ONNX | 16.4MB, 입력 `image` [N,3,224,224] → 출력 `logits` [N,71]. PyTorch 대비 최대 오차 8.1e-6, PC CPU 6칸 13ms |
+| 비교 | ResNet-18 (학식 test 78.2% / 89.4%), 역빈도 샘플링 `--balance` (val에서 유의한 개선 없음) → 둘 다 미채택 |
+
+**잠정인 부분:**
+- 새 4클래스의 val·test 라벨은 AI가 붙였고 사람 검수 전이다. 이 칸을 빼면 학식 top-3가 87.5%로 목표에 못 미친다.
+- test가 인스타 운영자 사진뿐이다.
+- test 칸 수가 8칸 미만인 메뉴 43종은 top-1 약 59%다.
+
+## 3. 파일이 어디 있나
+| 무엇 | 위치 | Git |
+|---|---|---|
+| 학습 코드 | `ml/menu_cnn/train.py` (`train` / `test` / `threshold` / `export`, `--resume`, `--balance`, `--workers`) | ✅ |
+| 학습 절차 | `ml/menu_cnn/README.md` 0절(로컬 GPU), "3단계만 다시" 블록 | ✅ |
+| 라벨링 도구·분담 절차 | `ml/data/label_tool.py`, `ml/data/README.md` "라벨링 나눠 하기" | ✅ |
+| 최종 가중치·ONNX·리포트 | 학습 PC(Windows, RTX 4060 Ti)의 `ml/menu_cnn/runs/mnv3_k71/`: `best.pt`, `menu_cnn.onnx`, `menu_cnn.labels.json`(threshold 0.45), `test_report.json`, `threshold_table.json`, `kentech_test_per_class.csv`, `kentech_test_confusion.csv` | ❌ (`runs/` 제외) |
+| 학습 데이터 | 학습 PC의 `ml/data/raw/menu_cls_256/menu_cls/` (`labels.json` 71개, 옛 67개는 `labels_67.json`, `aihub/`, `kentech/`) | ❌ |
+| 1·2단계 가중치 | 학습 PC의 `runs/mnv3/stage2.pt`(67클래스), `runs/resnet18/stage2.pt` | ❌ |
+
+**AI Hub·인스타 원본과 잘린 학식 이미지는 절대 Git·사이트·공개물에 올리지 않는다.** 학습·평가 전용이다.
+
+## 4. 다시 돌리는 법 (라벨이 바뀌었을 때, 3단계만)
+```bash
+cd ml/menu_cnn
+P=../.venv/Scripts/python; D=../data/raw/menu_cls_256/menu_cls
+export PYTHONIOENCODING=utf-8
+# 잘린 학식 영역 교체: README "3단계만" 블록 (prepare_dataset.py kentech → pack --domain kentech → 학습 PC에서 unzip)
+$P train.py train --data $D --run runs/mnv3_k71 --resume runs/mnv3/stage2.pt --workers 8   # 1분 안쪽
+$P train.py test --data $D --ckpt runs/mnv3_k71/best.pt --workers 8
+$P train.py threshold --data $D --ckpt runs/mnv3_k71/best.pt                               # τ 표 → 규칙대로 τ 선택
+$P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/menu_cnn.onnx --threshold 0.45
+```
+- `--resume`은 체크포인트보다 클래스가 많으면 기존 행을 이어 쓰고 새 행만 새로 시작한다.
+- 모델 선택은 **학식 val**로만 한다(test는 최종 보고용).
+
+## 5. 다음 할 일 (우선순위)
+1. **새 4클래스 val·test 라벨 사람 검수** → 바뀌면 §4로 재학습하고 `PLAN.md` 숫자를 갱신한다.
+2. **클래스 목록은 71개로 동기화돼 있다** (`f92dea8`): `menu_classes.csv` 71행, `menus_seed.csv` 72개(71 + 쌀밥), PRD·MODEL_SPEC(+EN) 71클래스, MODEL_SPEC §5에 τ 0.45. 클래스를 또 바꾸면 이 파일들을 같이 고친다.
+3. **Task 3 웹 연동**:
+   - `runs/mnv3_k71/menu_cnn.onnx` + `menu_cnn.labels.json`을 `web/public/models/`에 둔다.
+   - `web/lib/cnn.ts`를 만든다: `lib/tray.ts` cropRegion → MODEL_SPEC §6.1 정규화 → `session.run` → softmax top-3.
+   - top-1 확률 ≥ `threshold`면 기본 선택, 미만이면 "확인 필요"를 띄운다. "AI 모델 연결 전" 라벨을 제거하고, 로딩이 실패하면 수동 선택을 유지한다.
+   - 같은 사진에서 Python과 같은 top-1이 나오는지 확인한다.
+   - 배포 전에 `menu_classes.csv`·`labels.json`·DB의 인덱스와 클래스가 같은지 전수 대조한다(MODEL_SPEC §6.3).
+4. **Task 3 DB·로직**:
+   - Supabase를 생성하고 PRD 7절에 맞게 마이그레이션한다(`model_classes`, `model_class_menu_map`, predictions 필드).
+   - 시드를 임포트한다.
+   - `lib/nutrition.ts`·`recommend.ts`를 PRD §3.1(KDRI 기본값, 나트륨 제외 점수)로 교체한다.
+5. **추가 데이터**: 팀원 폰으로 찍은 학식 사진(최종 test용), 표본이 적은 반찬 사진.
+6. **Task 4**: 팀 외 5명 실사용, 폰 2종 추론 시간, 사용자 수정률, 최종 보고서.
+
+## 6. 함정
+- **Windows**:
+  - 경로에 공백·한글이 있으니 셸 변수는 따옴표로 감싼다.
+  - 파일 I/O는 `encoding="utf-8"`을 쓰고, 콘솔은 `PYTHONIOENCODING=utf-8`로 띄운다(`python -I`는 이 변수를 무시한다 → `-X utf8`).
+  - 심볼릭 링크 대신 하드링크를 쓴다(자동 처리됨).
+- 71개 `labels.json` 상태에서 옛 67클래스 체크포인트로 `test`·`export`를 하면 크기 불일치 에러가 난다 → 결과 폴더를 분리한다(`runs/mnv3_k71`).
+- label smoothing 0.1이라 softmax 최댓값이 0.9 근처에 몰린다. τ를 0.9 이상으로 두면 거의 다 "확인 필요"가 된다.
+- ONNX export는 legacy exporter(`dynamo=False`)라 DeprecationWarning이 뜬다(동작은 정상). torch를 올리면 다시 확인한다.
+- Next 16:
+  - `cacheComponents`가 켜져 있다 → 시간 의존 렌더는 `await connection()` + Suspense로 감싼다.
+  - 미들웨어 파일은 `proxy.ts`다.
+  - ORT wasm은 jsdelivr `onnxruntime-web@1.31.1`에서 받는다.
+  - 사이트는 Supabase 환경변수 없이도 동작해야 한다.
+- `main`에 push하면 Vercel이 자동 배포된다.
