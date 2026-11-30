@@ -2,9 +2,8 @@
 // 모델 계약: 입력 "history" float32 [1, 14, 5], 출력 "forecast" float32 [1, 7, 5]
 // 영양소 순서는 NUTRIENT_KEYS (kcal, carb, protein, fat, sodium), 값은 norm.json으로 표준화.
 import { NUTRIENT_KEYS } from "@/lib/nutrition";
+import { loadOrt } from "@/lib/ort";
 import type { Nutrients } from "@/lib/types";
-
-const ORT_CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 
 type Norm = { mean: number[]; std: number[] };
 let loaded: Promise<{ run: (x: Float32Array) => Promise<Float32Array>; norm: Norm } | null> | null = null;
@@ -14,10 +13,7 @@ function load() {
     const normRes = await fetch("/models/deficit_norm.json");
     if (!normRes.ok) return null; // 모델이 아직 없으면 기준선을 쓴다
     const norm: Norm = await normRes.json();
-    // 번들에 넣으면 wasm(28MB)이 Workers 자산 한도(25MB)를 넘어서 CDN에서 불러온다. 패키지는 타입용.
-    // shortcut: 오프라인 시연이 필요하면 ort.wasm.min.mjs와 wasm을 public/에 복사해서 경로를 바꾼다.
-    const ort: typeof import("onnxruntime-web") = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ ORT_CDN + "ort.wasm.min.mjs");
-    ort.env.wasm.wasmPaths = ORT_CDN;
+    const ort = await loadOrt();
     const session = await ort.InferenceSession.create("/models/deficit_lstm.onnx");
     return {
       norm,

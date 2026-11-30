@@ -51,11 +51,13 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
 ## 5. 다음 할 일 (우선순위)
 1. **새 4클래스 val·test 라벨 사람 검수** → 바뀌면 §4로 재학습하고 `PLAN.md` 숫자를 갱신한다.
 2. **클래스 목록은 71개로 동기화돼 있다** (`f92dea8`): `menu_classes.csv` 71행, `menus_seed.csv` 72개(71 + 쌀밥), PRD·MODEL_SPEC(+EN) 71클래스, MODEL_SPEC §5에 τ 0.45. 클래스를 또 바꾸면 이 파일들을 같이 고친다.
-3. **Task 3 웹 연동**:
+3. **Task 3 웹 연동** — ✅ 완료(아래 확인 결과). 남은 것은 Supabase 연결 후 후보 → 메뉴 선택·`predictions` 기록:
    - `runs/mnv3_k71/menu_cnn.onnx` + `menu_cnn.labels.json`을 `web/public/models/`에 둔다.
    - `web/lib/cnn.ts`를 만든다: `lib/tray.ts` cropRegion → MODEL_SPEC §6.1 정규화 → `session.run` → softmax top-3.
    - top-1 확률 ≥ `threshold`면 기본 선택, 미만이면 "확인 필요"를 띄운다. "AI 모델 연결 전" 라벨을 제거하고, 로딩이 실패하면 수동 선택을 유지한다.
    - 같은 사진에서 Python과 같은 top-1이 나오는지 확인한다.
+   - 확인 결과(맥, Chrome): JS 정규화와 Python 전처리 최대 오차 4.8e-7. 학식 val 430칸을 JS 경로로 돌려 top-1 83.5%·top-3 91.6%, τ 0.45에서 Coverage 80%·Precision 95.6%. 같은 사진·같은 영역에서 브라우저와 Python 모두 top-1 고등어구이 58%로 일치.
+   - Supabase가 없으면 메뉴 목록이 비어 후보는 표시만 되고 고를 수 없다(`menus.model_class_id`로 클래스 → 메뉴 연결).
    - 배포 전에 `menu_classes.csv`·`labels.json`·DB의 인덱스와 클래스가 같은지 전수 대조한다(MODEL_SPEC §6.3).
 4. **Task 3 DB·로직**:
    - Supabase를 생성하고 PRD 7절에 맞게 마이그레이션한다(`model_classes`, `model_class_menu_map`, predictions 필드).

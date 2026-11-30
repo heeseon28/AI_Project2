@@ -1,13 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent } from "react";
+import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
 import { cropRegion, moveRegion, regionFromPoints, resizeRegion, type Region } from "@/lib/tray";
 import { MEAL_LABEL, type Meal, type Menu } from "@/lib/types";
 import { saveMeal } from "./actions";
 
-type Pick = { menuId: number | null; portion: number };
+// auto: AI가 기본 선택한 메뉴. 사용자가 고르기 전까지는 영역을 옮기면 새 예측으로 바뀐다
+type Pick = { menuId: number | null; portion: number; auto?: boolean };
+type AiState = "idle" | "loading" | "ready" | "failed";
+const AI_BADGE: Record<AiState, [string, string]> = {
+  idle: ["AI 인식", "bg-gray-100 text-gray-700"],
+  loading: ["AI 모델 불러오는 중", "bg-gray-100 text-gray-700"],
+  ready: ["AI 인식 · 브라우저에서 실행", "bg-emerald-100 text-emerald-900"],
+  failed: ["AI 모델 불러오기 실패 · 직접 선택", "bg-amber-100 text-amber-900"],
+};
 type Drag =
   | { mode: "draw"; ax: number; ay: number }
   | { mode: "move" | "resize"; id: number; ax: number; ay: number; orig: Region };
@@ -22,6 +31,8 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
   const [dragging, setDragging] = useState(false);
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [picks, setPicks] = useState<Record<number, Pick>>({});
+  const [preds, setPreds] = useState<Record<number, Prediction>>({});
+  const [ai, setAi] = useState<AiState>("idle");
   const [status, setStatus] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const bitmap = useRef<ImageBitmap | null>(null);
@@ -38,12 +49,40 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
     if (photo) URL.revokeObjectURL(photo.url);
   }, [photo]);
 
-  // 끌기가 끝났을 때만 잘라서 미리보기를 만든다 (끄는 동안 매 프레임 자르면 느리다)
+  // 클래스 → 메뉴 (menus.model_class_id). 연결된 메뉴가 없는 클래스는 후보로 보여 주기만 한다
+  const byClass = useMemo(() => new Map(menus.filter((m) => m.model_class_id != null).map((m) => [m.model_class_id!, m.id])), [menus]);
+
+  // 끌기가 끝났을 때만 잘라서 미리보기를 만들고 CNN을 돌린다 (끄는 동안 매 프레임 자르면 느리다)
   useEffect(() => {
     const image = bitmap.current;
     if (dragging || !image) return;
-    setThumbs(Object.fromEntries(regions.map((r) => [r.id, cropRegion(image, r).toDataURL("image/jpeg", 0.8)])));
-  }, [regions, dragging]);
+    const crops = regions.map((r) => cropRegion(image, r));
+    setThumbs(Object.fromEntries(regions.map((r, i) => [r.id, crops[i].toDataURL("image/jpeg", 0.8)])));
+    let stale = false; // 결과가 오기 전에 영역이 또 바뀌면 옛 결과는 버린다
+    predict(crops)
+      .then((res) => {
+        if (stale || !res) return;
+        setPreds(Object.fromEntries(regions.map((r, i) => [r.id, res.predictions[i]])));
+        setPicks((p) => {
+          const next = { ...p };
+          regions.forEach((r, i) => {
+            const cur = next[r.id];
+            if (!cur || (cur.menuId != null && !cur.auto)) return; // 사용자가 고른 건 건드리지 않는다
+            const pr = res.predictions[i];
+            const menuId = pr.confident ? (byClass.get(pr.top3[0].classId) ?? null) : null;
+            next[r.id] = { ...cur, menuId, auto: menuId != null };
+          });
+          return next;
+        });
+      })
+      .catch((e) => {
+        console.warn("CNN 추론 실패", e);
+        if (!stale) setAi("failed");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [regions, dragging, byClass]);
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
@@ -54,7 +93,12 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
       setPhoto({ url: URL.createObjectURL(file), aspect: image.width / image.height });
       setRegions([]);
       setPicks({});
+      setPreds({});
       setStatus(null);
+      if (ai === "idle") {
+        setAi("loading");
+        loadCnn().then((m) => setAi(m ? "ready" : "failed"));
+      }
     } catch {
       setStatus("사진을 열 수 없어요. JPEG나 PNG 사진을 골라 주세요.");
     }
@@ -211,10 +255,12 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
       <section className="space-y-2 rounded-2xl border p-4" aria-live="polite">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">인식 결과</h2>
-          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">AI 모델 연결 전 · 직접 선택</span>
+          <span className={`rounded px-2 py-0.5 text-xs ${AI_BADGE[ai][1]}`}>{AI_BADGE[ai][0]}</span>
         </div>
         <p className="text-xs text-gray-500">
-          학습 중인 CNN이 연결되면 영역마다 메뉴 후보 3개와 모델 예측 확률이 여기에 표시돼요. 지금은 잘린 이미지를 보고 직접 골라 주세요.
+          {ai === "failed"
+            ? "AI 모델을 불러오지 못했어요. 잘린 이미지를 보고 직접 골라 주세요."
+            : "영역마다 메뉴 후보 3개와 모델 예측 확률을 보여 드려요. 확률이 낮으면 '확인 필요'로 표시돼요. 후보를 누르거나 목록에서 직접 고를 수 있어요."}
         </p>
         {!regions.length && (
           <p className="text-sm text-gray-400">{photo ? "음식 영역을 그리면 잘라서 보여 드려요." : "사진을 고르면 시작할 수 있어요."}</p>
@@ -222,39 +268,63 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
         <ul className="space-y-2">
           {regions.map((r, i) => {
             const p = picks[r.id] ?? { menuId: null, portion: 1 };
+            const pred = preds[r.id];
             return (
-              <li key={r.id} className="flex items-center gap-2">
-                <span className="w-4 text-center text-xs text-gray-500">{i + 1}</span>
-                {thumbs[r.id] ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- 캔버스 crop 미리보기 (모델 입력과 같은 224×224)
-                  <img src={thumbs[r.id]} alt={`영역 ${i + 1}`} className="h-12 w-12 rounded" />
-                ) : (
-                  <span className="h-12 w-12 rounded bg-gray-100" />
+              <li key={r.id} className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="w-4 text-center text-xs text-gray-500">{i + 1}</span>
+                  {thumbs[r.id] ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- 캔버스 crop 미리보기 (모델 입력과 같은 224×224)
+                    <img src={thumbs[r.id]} alt={`영역 ${i + 1}`} className="h-12 w-12 rounded" />
+                  ) : (
+                    <span className="h-12 w-12 rounded bg-gray-100" />
+                  )}
+                  <select
+                    value={p.menuId ?? ""}
+                    onChange={(e) => update(r.id, { menuId: e.target.value ? Number(e.target.value) : null, auto: false })}
+                    className="min-w-0 flex-1 rounded border p-1 text-sm"
+                    aria-label={`영역 ${i + 1} 메뉴`}
+                    disabled={!menus.length}
+                  >
+                    <option value="">{menus.length ? "메뉴 선택" : "메뉴 데이터 준비 중"}</option>
+                    {menus.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={p.portion}
+                    onChange={(e) => update(r.id, { portion: Number(e.target.value) })}
+                    className="rounded border p-1 text-sm"
+                    aria-label={`영역 ${i + 1} 양`}
+                  >
+                    <option value={0.5}>0.5인분</option>
+                    <option value={1}>1인분</option>
+                    <option value={1.5}>1.5인분</option>
+                  </select>
+                </div>
+                {pred && (
+                  <div className="flex flex-wrap items-center gap-1 pl-20 text-xs" aria-label={`영역 ${i + 1} AI 후보`}>
+                    {!pred.confident && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">확인 필요</span>}
+                    {pred.top3.map((c) => {
+                      const menuId = byClass.get(c.classId);
+                      const on = menuId != null && p.menuId === menuId;
+                      return (
+                        <button
+                          key={c.classId}
+                          type="button"
+                          disabled={menuId == null}
+                          onClick={() => update(r.id, { menuId: menuId!, auto: false })}
+                          aria-pressed={on}
+                          className={`rounded-full border px-2 py-0.5 ${on ? "bg-black text-white" : ""} disabled:cursor-default`}
+                        >
+                          {c.name} {Math.round(c.prob * 100)}%
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-                <select
-                  value={p.menuId ?? ""}
-                  onChange={(e) => update(r.id, { menuId: e.target.value ? Number(e.target.value) : null })}
-                  className="min-w-0 flex-1 rounded border p-1 text-sm"
-                  aria-label={`영역 ${i + 1} 메뉴`}
-                  disabled={!menus.length}
-                >
-                  <option value="">{menus.length ? "메뉴 선택" : "메뉴 데이터 준비 중"}</option>
-                  {menus.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={p.portion}
-                  onChange={(e) => update(r.id, { portion: Number(e.target.value) })}
-                  className="rounded border p-1 text-sm"
-                  aria-label={`영역 ${i + 1} 양`}
-                >
-                  <option value={0.5}>0.5인분</option>
-                  <option value={1}>1인분</option>
-                  <option value={1.5}>1.5인분</option>
-                </select>
               </li>
             );
           })}

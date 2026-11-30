@@ -18,12 +18,12 @@
 |---|---|
 | PRD.md, MODEL_SPEC.md (+ 영어판) | 작성됨, Task 1 제출본과 일치 |
 | 웹 (Next.js, Vercel) | 동작. 로그인 없이 열림, Supabase 없이도 실행 |
-| 인식 화면 | 사진 → 사용자가 음식 영역 직접 지정 → 224×224 비율 유지 crop → "AI 모델 연결 전" + 수동 선택 |
+| 인식 화면 | 사진 → 사용자가 음식 영역 직접 지정 → 224×224 비율 유지 crop → **브라우저 CNN이 영역마다 top-3·확률 표시**, τ 0.45 이상이면 기본 선택·미만이면 "확인 필요", 로드 실패 시 수동 선택 (`web/lib/cnn.ts`) |
 | 영양 데이터 | 식약처 DB 19,738행, 메뉴 72개 1인분 시드 (`ml/data/menus_seed.csv`) |
 | AI Hub 이미지 | 다운로드 완료. 67개 클래스 67,086장 추출, train 53,696 / val 6,695 / test 6,695 분할 |
 | 학식 사진 | 인스타 500장 수집 (`ml/data/kentech_photos/`, Git 제외). AI 초안 라벨 → 기존 클래스 val·test는 팀 검수 완료. 학식 전용 4개 클래스(그린샐러드·돈까스·단무지·피클·파스타) 추가해 **71클래스**, 영역 1,789칸 (train 987 / val 398 / test 404). ⚠️ 새 4개 클래스 박스 591개는 AI가 단 것이라 val·test 재검수 필요 |
 | 모델 | ✅ **Task 2 완료.** MobileNetV3 3단계, **학식 test top-1 84.7% / top-3 90.6%**, AI Hub test 83.5% / 93.6% (아래 Task 2 결과) |
-| ONNX | ✅ `runs/mnv3_k71/menu_cnn.onnx` 16.4MB, 71클래스, **τ = 0.45**, PyTorch 대비 최대 오차 8.1e-6·top-1 일치. 아직 `web/public/models/`에 넣지 않음 |
+| ONNX | ✅ `runs/mnv3_k71/menu_cnn.onnx` 16.4MB, 71클래스, **τ = 0.45**, PyTorch 대비 최대 오차 8.1e-6·top-1 일치. `web/public/models/`에 배치, 웹에서 로드 확인 |
 | Vercel 배포 | https://ai-project2-henna.vercel.app |
 | Supabase | **프로젝트 없음** |
 
@@ -130,9 +130,9 @@
 | # | 할 일 | 담당 | 완료 기준 |
 |---|---|---|---|
 | 3-1 | ONNX 변환 + PyTorch와 출력 비교 (MODEL_SPEC 7.1) | C | 최대 오차 1e-4 이하 |
-| 3-2 | `web/public/models/menu_cnn.onnx`, `menu_cnn.labels.json` 배치 | C | 웹에서 로드됨 |
-| 3-3 | `web/lib/cnn.ts`: 영역 crop(`lib/tray.ts` `cropRegion`) → 정규화 → `[N,3,224,224]` → 추론 → top-3 | A | 같은 사진에서 Python과 같은 top-1 |
-| 3-4 | 결과 카드: top-3 후보, 확신도, "확인 필요" 표시, "AI 모델 연결 전" 라벨 제거 | A | PRD F2~F4 |
+| 3-2 | ✅ `web/public/models/menu_cnn.onnx`, `menu_cnn.labels.json` 배치 | C | 웹에서 로드됨 |
+| 3-3 | ✅ `web/lib/cnn.ts`: 영역 crop(`lib/tray.ts` `cropRegion`) → 정규화 → `[N,3,224,224]` → 추론 → top-3 | A | 같은 사진에서 Python과 같은 top-1 |
+| 3-4 | ✅ 결과 카드: top-3 후보, 확신도, "확인 필요" 표시, "AI 모델 연결 전" 라벨 제거 | A | PRD F2~F4 |
 | 3-5 | Supabase 프로젝트 생성, 마이그레이션 실행, `menus_seed.csv` 임포트, Vercel 환경변수 | B | 로그인·저장 동작 |
 | 3-6 | 저장 시 `predictions`에 예측·확신도·`model_version` 기록 | B | 행이 쌓임 |
 | 3-7 | 식단표 입력 (푸디스트 인스타 등) → 추천 카드 동작 | B | 추천이 식단표 메뉴만 나옴 |
