@@ -11,7 +11,7 @@ Service requirements are in `PRD.md` (English: `PRD_EN.md`). Collection amounts,
 | Item | Content |
 |---|---|
 | Task | Single-label CNN that classifies the one dish in a user-drawn tray region |
-| Input / output | RGB region image → logits for C = 67 classes (plain rice excluded) |
+| Input / output | RGB region image → logits for C = 71 classes (plain rice excluded) |
 | Service use | Top-3 and model probabilities per region → user confirms dish and portion → nutrient calculation and meal log |
 | Link to recommendation | The MVP compares daily/weekly cumulative intake with targets and recommends remaining scheduled dishes by rule according to the current weekly shortfall. The optional LSTM extension forecasts intake for the remaining days from the last 14 days of records and computes the future shortfall against the weekly target. |
 
@@ -23,10 +23,10 @@ Service requirements are in `PRD.md` (English: `PRD_EN.md`). Collection amounts,
 |---|---|
 | Source and access | AI Hub dataset 79, Korean Images (Food), built by NIA. [Dataset page](https://aihub.or.kr/aihubdata/data/view.do?currMenu=115&topMenu=100&aihubDataSe=realm&dataSetSn=79). Downloaded under the research-use agreement on 2026-11-22 (`kfood.zip`, 16.1 GB). Credit NIA; do not redistribute raw archives |
 | Scale and format | 27 category ZIPs (grilled dishes, soups, kimchi, stir-fried dishes, stews, …) containing **150 class folders and 150,610 images** (1,000–1,130 per class). Label = class folder name. No official split |
-| Scope | Only the original labels matching the 67 target menus. **All 67 classes match a folder name exactly** (67,128 images) |
+| Scope | Only the original labels matching the 67 classes that exist in AI Hub. **All 67 classes match a folder name exactly** (67,128 images) |
 | Split | No official split, so classes are split train/validation/test 80/10/10 with class stratification. Images from the same original or duplicate group stay in one split |
 
-The 67 rows of `ml/data/menu_classes.csv` link class_id (0–66), class name and the matching AI Hub label. There is no plain-rice row. Class names and the mapping are finalized after review.
+The 71 rows of `ml/data/menu_classes.csv` link class_id (0–70), class name and the matching AI Hub label. Classes 67–70 (green salad, pork cutlet, pickled radish/pickles, pasta) do not exist in AI Hub: their `aihub_class` is empty and they are learned from cafeteria photos in stage 3 only. There is no plain-rice row. Class names and the mapping are finalized after review.
 
 ### 2.2 Secondary: KENTECH cafeteria region images (team-collected)
 
@@ -37,7 +37,7 @@ The 67 rows of `ml/data/menu_classes.csv` link class_id (0–66), class name and
 | Stage | Recommended target (reviewed KENTECH regions) | Use |
 |---|---|---|
 | First week | Record the actual count and number of distinct serving days per menu that appears | Check integration and trainable scope without assuming every class is covered |
-| First target over several weeks | 30 per class, recommended train/validation/test 18/6/6; 2,010 if all 67 are covered | Initial evaluation on frequent menus; missing classes reported separately |
+| First target over several weeks | 30 per class, recommended train/validation/test 18/6/6; 2,130 if all 71 are covered | Initial evaluation on frequent menus; missing classes reported separately |
 | Later expansion | 50 per class, recommended 30/10/10; 3,350 if all classes are covered | Prioritize rare and confusable classes and varied lighting, devices and angles |
 
 Several regions cut from one original, or augmented copies, are not counted as independent captures. **All images from the same date form one group**, assigned at roughly 60/20/20. If the same tray or duplicate photos span different dates, they are put in the same group or de-duplicated. Date isolation takes priority over per-class target ratios. For menus whose data is concentrated on one date, additional serving days are collected. Class and sample counts per split and classes that cannot be evaluated are reported, and the test list is frozen.
@@ -49,8 +49,8 @@ With consent, only EXIF-stripped images are sent to a private Supabase Storage b
 | Item | Contract |
 |---|---|
 | Source | MFDS national integrated food nutrient information (dishes), standard data. Institutional-catering entries preferred; serving weight, units and source items are reviewed. [Public Data Portal](https://www.data.go.kr/data/15100070/standard.do) |
-| Build | `ml/data/fetch_nutrition.py` and `build_menu_seed.py` produce the menu seed `menus_seed.csv` and the matching evidence `menus_seed_sources.csv`. Source: 19,738 rows, 52 fields; all 68 menu rows (67 classes + plain rice) matched |
-| Menu count and link | Output column 0–66 = CSV class_id = `model_classes.class_id` (PK). The composite PK and two FKs of `model_class_menu_map(model_class_id, menu_id)` express a many-to-many relation: one class can link to several cooked dishes, and one dish can link to several classes. Plain rice is registered only as a manual menu and excluded from mapping writes. The number of real menus is independent of the 67 outputs. |
+| Build | `ml/data/fetch_nutrition.py` and `build_menu_seed.py` produce the menu seed `menus_seed.csv` and the matching evidence `menus_seed_sources.csv`. Source: 19,738 rows, 52 fields; all 72 menu rows (71 classes + plain rice) matched |
+| Menu count and link | Output column 0–70 = CSV class_id = `model_classes.class_id` (PK). The composite PK and two FKs of `model_class_menu_map(model_class_id, menu_id)` express a many-to-many relation: one class can link to several cooked dishes, and one dish can link to several classes. Plain rice is registered only as a manual menu and excluded from mapping writes. The number of real menus is independent of the 71 outputs. |
 | Nutrition and analysis | Sum per-serving nutrients of the final `menus.id` × portion. The MVP uses the 2025 KDRI defaults for men and women aged 19–29 in PRD §3.1, and manages sodium as an excess. Personal BMR is used only in O1 |
 
 ### 2.4 Representative Samples
@@ -78,7 +78,7 @@ AI Hub samples below were decoded and inspected from the downloaded archive (pat
 | Item | Content |
 |---|---|
 | Model | PyTorch torchvision MobileNetV3-Large with ImageNet-pretrained weights `IMAGENET1K_V2` |
-| Change | Replace the last classifier layer with `Linear(1280, 67)`. Parameter count and ONNX size are measured after conversion |
+| Change | Replace the last classifier layer with `Linear(1280, 71)`. Parameter count and ONNX size are measured after conversion |
 | Rationale | Fits the compute limits of mobile browsers and supports transfer learning from pretrained weights |
 | Baseline | Evaluate ResNet-18 on the same split and preprocessing and compare accuracy and inference time |
 
@@ -90,7 +90,7 @@ Train with the PyTorch code in `ml/menu_cnn/` on a Google Colab GPU or a team me
 |---|---|---|---|
 | 1. Classifier | AI Hub train; backbone parameters and BatchNorm statistics frozen; only the classifier trains | head 1e-3 | Constant, 5 |
 | 2. Full fine-tuning | AI Hub train; all layers | backbone 1e-4, head 3e-4 | CosineAnnealingLR, T_max=20, 20 |
-| 3. Cafeteria adaptation | Reviewed KENTECH train mixed with part of AI Hub train; initial batch mix 1:1, adjusted to measured counts per domain | all layers 3e-5 | CosineAnnealingLR, T_max=10, 10 |
+| 3. Cafeteria adaptation | Reviewed KENTECH train mixed with part of AI Hub train; initial batch mix 1:1, adjusted to measured counts per domain | backbone 3e-5, head 3e-4 (rows for the cafeteria-only classes start freshly initialized, so the head gets a larger rate) | CosineAnnealingLR, T_max=10, 10 |
 
 - Shared settings: `CrossEntropyLoss(label_smoothing=0.1)`, weight decay 1e-4, batch size 64, seed 42 (Python, NumPy, PyTorch, split and sampler). AMP may be used on GPU. Logits go directly into the loss.
 - The base transform is shared with §6.1. Only train RGB regions get optional horizontal flip, brightness/colour jitter and up to ±10° rotation, followed by the same resize and normalization.
@@ -109,7 +109,7 @@ Train with the PyTorch code in `ml/menu_cnn/` on a Google Colab GPU or a team me
 
 User Correction Rate is the share of saved CNN regions whose final dish does not belong to the original top-1 class. Because IDs cannot be compared directly under a many-to-many mapping, the set of menus linked to the top-1 class at prediction time is preserved. Choosing a dish inside that set counts as keeping top-1; choosing outside it counts as a correction. Regions saved with top-1 unchanged are included in the denominator. Cancelled or unsaved entries and plain rice or dishes added manually without the CNN are excluded. It measures how often users correct the service and is separate from test top-1 accuracy on independent ground-truth labels.
 
-Initial operation and integration checks use at least 50 real cafeteria regions; those 50 development regions are excluded from the independent test. With 30 images per class (train 18 / validation 6 / test 6), the recommended test set for 67 classes is 402 images; with a later 50 per class (30/10/10), 670. Date groups are separated first, and the report states the number of evaluated classes out of 67, samples per class, and classes that could not be evaluated or have few samples. Performance on small classes is reported as provisional.
+Initial operation and integration checks use at least 50 real cafeteria regions; those 50 development regions are excluded from the independent test. With 30 images per class (train 18 / validation 6 / test 6), the recommended test set for 71 classes is 426 images; with a later 50 per class (30/10/10), 710. Date groups are separated first, and the report states the number of evaluated classes out of 71, samples per class, and classes that could not be evaluated or have few samples. Performance on small classes is reported as provisional.
 
 **Default selection threshold.** On cafeteria validation data, vary the top-1 softmax score threshold τ and fill in the table below. At or above τ, the top-1 class is shown as the default candidate; saving a real dish still requires user confirmation.
 
@@ -146,14 +146,14 @@ Result processing includes crop extraction, preprocessing, batch inference, post
 | Direction | Name | dtype | shape | Meaning |
 |---|---|---|---|---|
 | Input | image | float32 | [N, 3, 224, 224] | N = number of CNN regions confirmed by the user; manually added plain rice is excluded |
-| Output | logits | float32 | [N, 67] | The web applies softmax over the class axis and selects top-3 |
+| Output | logits | float32 | [N, 71] | The web applies softmax over the class axis and selects top-3 |
 
 ### 6.3 Files deployed together
 
 | File | Content |
 |---|---|
 | `public/models/menu_cnn.onnx` | Trained classifier |
-| `public/models/menu_cnn.labels.json` | model_version, the 67 class names in index order, the threshold chosen on validation |
+| `public/models/menu_cnn.labels.json` | model_version, the 71 class names in index order, the threshold chosen on validation |
 
 Before deployment, check exhaustively that the same index means the same class in the CSV, the label array and the DB. Deployment is held on any missing, duplicated or reordered entry.
 

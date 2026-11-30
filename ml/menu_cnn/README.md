@@ -25,11 +25,13 @@ $P train.py export --data $D --ckpt runs/mnv3/best.pt --out runs/mnv3/menu_cnn.o
 $P train.py train --model resnet18 --data $D --run runs/resnet18 --workers 8   # 비교 모델
 ```
 
-학식 라벨이 늘면 1·2단계를 다시 할 필요 없이 3단계만 돌린다 (학식 영역 수만큼만 돌아서 몇 분):
+학식 라벨이 늘거나 클래스가 늘면 1·2단계를 다시 할 필요 없이 3단계만 돌린다 (학식 영역 수만큼만 돌아서 몇 분).
+클래스가 늘어도(67→71) `--resume`이 기존 클래스 가중치는 그대로 두고 새 클래스 행만 새로 시작한다. 학식 전용 클래스(`aihub_class`가 빈 행)는 3단계에서만 배운다.
 
 ```bash
-(cd ../data && $P prepare_dataset.py kentech --photos kentech_photos/instagram_screenshots/food_only_500 --labels labels_1.csv labels_2.csv labels_3.csv labels_4.csv)
-rm -rf $D/kentech && cp -r ../data/menu_cls/kentech $D/          # 잘린 학식 영역을 학습 데이터 폴더로
+# 사진이 있는 PC: (cd ../data && python prepare_dataset.py kentech --photos kentech_photos/instagram_screenshots/food_only_500 --labels kentech_labels.csv && python prepare_dataset.py pack --domain kentech --zip menu_cls_kentech.zip)
+# 학습 PC: 옛 학식 영역을 지우고 ZIP을 menu_cls/의 부모 폴더에 푼다 (labels.json도 새 클래스 목록으로 바뀜)
+rm -rf $D/kentech && unzip -o menu_cls_kentech.zip -d $D/..
 $P train.py train --data $D --run runs/mnv3 --resume runs/mnv3/stage2.pt --workers 8
 ```
 

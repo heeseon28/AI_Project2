@@ -26,7 +26,7 @@ def main():
             for i in range(20):
                 Image.new("RGB", (64, 64), (i * 10, 0, 0)).save(d / f"{i}.jpg")
         missing = pd.aihub(tmp / "aihub", per_class=None)
-        assert len(missing) == len(classes) - 3
+        assert len(missing) == sum(1 for r in classes if r["aihub_class"]) - 3  # 학식 전용 클래스는 AI Hub에서 찾지 않는다
         c0 = pd.class_dir(classes[0])
         n = {s: len(list((pd.OUT / "aihub" / s / c0).iterdir())) for s in ("train", "val", "test")}
         assert n == {"train": 16, "val": 2, "test": 2}, n

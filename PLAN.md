@@ -13,15 +13,15 @@
 | C 모델 | AI Hub 데이터 준비, 학습·평가, ONNX 변환 | MODEL_SPEC 유지 |
 | D 데이터·평가 | 학식 사진 수집·라벨링, 학식 테스트셋 평가, 보고서 | 발표 자료 |
 
-## 현재 상태 (2026-11-24)
+## 현재 상태 (2026-11-30)
 | 항목 | 상태 |
 |---|---|
 | PRD.md, MODEL_SPEC.md (+ 영어판) | 작성됨, Task 1 제출본과 일치 |
 | 웹 (Next.js, Vercel) | 동작. 로그인 없이 열림, Supabase 없이도 실행 |
 | 인식 화면 | 사진 → 사용자가 음식 영역 직접 지정 → 224×224 비율 유지 crop → "AI 모델 연결 전" + 수동 선택 |
-| 영양 데이터 | 식약처 DB 19,738행, 메뉴 68개 1인분 시드 (`ml/data/menus_seed.csv`) |
+| 영양 데이터 | 식약처 DB 19,738행, 메뉴 72개 1인분 시드 (`ml/data/menus_seed.csv`) |
 | AI Hub 이미지 | 다운로드 완료. 67개 클래스 67,086장 추출, train 53,696 / val 6,695 / test 6,695 분할 |
-| 학식 사진 | 인스타 500장 수집 (`ml/data/kentech_photos/`, Git 제외). **라벨링 0장**, 4명 분담 준비 완료 (`ml/data/README.md` "라벨링 나눠 하기") |
+| 학식 사진 | 인스타 500장 수집 (`ml/data/kentech_photos/`, Git 제외). AI 초안 라벨 → val·test는 팀 검수 완료. 학식 전용 4개 클래스(그린샐러드·돈까스·단무지·피클·파스타) 추가해 **71클래스**, 영역 1,789칸 (train 987 / val 398 / test 404). 새 4개 클래스 박스 591개는 AI가 단 것이라 val·test 재검수 필요 |
 | 모델 (1·2단계, AI Hub만) | ✅ MobileNetV3 **AI Hub test top-1 85.8% / top-3 95.1%**, ResNet-18 비교 완료 (아래 Task 2 결과). 학습은 팀원 PC GPU(RTX 4060 Ti)에서 약 30분 |
 | ONNX | ✅ `menu_cnn.onnx` 16.3MB, PyTorch 대비 최대 오차 1.05e-5·top-1 일치. 아직 `web/public/models/`에 넣지 않음, τ는 임시 0.5 |
 | Vercel 배포 | https://ai-project2-henna.vercel.app |
@@ -69,7 +69,7 @@
 - val 기준 최고: MobileNet 2단계 20 epoch째 macro-F1 0.868, ResNet-18 0.851. 둘 다 20 epoch까지 조금씩 올라 조기 종료 없음.
 - 추론 시간은 PC CPU(4스레드, PyTorch)에서 224×224 6장 묶음. 휴대폰 브라우저 시간은 Task 4(4-3)에서 따로 잰다.
 - 자주 헷갈리는 짝 (test): 오징어채볶음↔진미채볶음, 북엇국↔계란국, 불고기→제육볶음, 찜닭→닭볶음탕. 정확도 낮은 클래스: 김치찜 70%, 동태찌개 71%, 김치찌개 72%. → 2-6에서 학식 결과와 함께 병합 여부 판단.
-- **남은 것**: 2-2 라벨링 → 3단계 학습(`train.py train --resume runs/mnv3/stage2.pt`) → 2-5 학식 test → 2-7 τ 확정.
+- **남은 것**: 새 4개 클래스 val·test 박스 검수 → 3단계 학습(`train.py train --resume runs/mnv3/stage2.pt`, 분류 헤드는 67→71행으로 자동 확장) → 2-5 학식 test → 2-7 τ 확정.
 
 ## Task 3: 연동 (마감 ⚠️)
 | # | 할 일 | 담당 | 완료 기준 |

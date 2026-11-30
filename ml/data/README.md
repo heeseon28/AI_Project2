@@ -5,7 +5,7 @@
 | `menu_classes.csv` | **클래스 목록의 유일한 원본.** class_id, 메뉴명, AI Hub 폴더명, 영양 DB 이름 덮어쓰기, 1인분 g 덮어쓰기 |
 | `fetch_nutrition.py` | 식약처 음식 영양성분 DB(공공데이터포털 15100070) → `raw/food_nutrition.csv` |
 | `build_menu_seed.py` | 메뉴별 1인분 영양 → `menus_seed.csv` (Supabase `menus` 임포트용), `menus_seed_sources.csv` (근거) |
-| `prepare_dataset.py` | AI Hub ZIP에서 67개 클래스만 풀기, AI Hub → `menu_cls/aihub/{train,val,test}`, 학식 사진 → `menu_cls/kentech/{train,val,test}`, Colab용 ZIP 묶기 |
+| `prepare_dataset.py` | AI Hub ZIP에서 AI Hub 클래스(67개)만 풀기, AI Hub → `menu_cls/aihub/{train,val,test}`, 학식 사진 → `menu_cls/kentech/{train,val,test}`, Colab용 ZIP 묶기 |
 | `label_tool.py` + `label_tool.html` | 학식 사진 라벨링 (로컬 웹페이지). 음식마다 네모 + 클래스 → `kentech_labels.csv` |
 | `kentech_labels.csv` | 학식 사진 라벨 `file,group,x,y,w,h,menu` (좌표는 0~1 비율, group이 같은 사진은 같은 분할) |
 | `test_prepare_dataset.py` | 가짜 이미지로 `prepare_dataset.py` 자체 점검 |
@@ -34,7 +34,7 @@ python prepare_dataset.py pack                                   # Colab 업로�
    ```
 3. 사진마다: 음식 하나에 네모 하나 → 클래스 고르기(캡션에서 찾은 후보는 숫자키 1~9) → Enter로 저장·다음.
    - 네모는 그 음식만 꽉 차게. 식판 칸 테두리·옆 음식은 조금 들어가도 된다.
-   - 67개 클래스에 없는 음식(쌀밥, 샐러드, 음료 등)은 그리지 않는다. 쓸 음식이 없으면 네모 없이 Enter(검토 완료).
+   - `menu_classes.csv`에 없는 음식(쌀밥, 음료 등)은 그리지 않는다. 쓸 음식이 없으면 네모 없이 Enter(검토 완료).
    - 캡션은 그날 전체 메뉴라 사진에 없는 메뉴도 있다. **사진에 보이는 것만** 고른다.
    - 저장할 때마다 CSV에 바로 쓰여서 중간에 꺼도 이어서 할 수 있다.
 4. 끝나면 `labels_<번호>.csv`를 커밋한다 (좌표·메뉴명만 있어서 Git에 올려도 됨).
@@ -42,5 +42,26 @@ python prepare_dataset.py pack                                   # Colab 업로�
    ```bash
    python prepare_dataset.py kentech --photos kentech_photos/instagram_screenshots/food_only_500 --labels labels_1.csv labels_2.csv labels_3.csv labels_4.csv
    ```
+
+## AI 라벨 검수 (val·test만, 4명 × 약 50장)
+
+`kentech_labels.csv`는 AI가 붙인 초안이다(사람 확인 0장). 평가에 쓰는 val·test 사진만 사람이 확인한다.
+
+1. 사진과 라벨이 있는 한 명이 서버를 띄운다. 팀원은 사진·코드 없이 브라우저로만 접속한다.
+   ```bash
+   python label_tool.py --photos kentech_photos/instagram_screenshots/food_only_500 --split val,test --host 0.0.0.0
+   ```
+   출력된 `1번~4번` 주소를 각자에게 보낸다 (같은 와이파이, 주소에 접속 토큰이 있으니 팀 밖 공유 금지). 저장은 띄운 사람의 `kentech_labels.csv`에 바로 모인다.
+   - 맥이 "들어오는 연결 허용?"을 물으면 허용. 잠자기 방지: 다른 터미널에서 `caffeinate -d`.
+   - 학교 와이파이에서 접속이 안 되면(기기 간 연결 차단) 핫스팟 하나에 모두 연결한다.
+2. 혼자 할 때는 `--host` 없이 `--part 2/4`를 붙여 실행 → http://127.0.0.1:8765
+3. 사진마다 확인하고 Enter(저장·다음). 고칠 게 없어도 Enter.
+   - 메뉴가 틀린 네모 → 고치기. 비슷한 음식으로 끼워 맞춘 것(유린기→양념치킨 등)이 확실하지 않으면 **지운다**.
+   - 흰쌀밥에 붙은 `잡곡밥` → 지운다 (쌀밥은 모델 클래스가 아님). 잡곡이 보일 때만 남긴다.
+   - 모델 클래스 음식인데 네모가 없으면 → 그린다.
+   - 네모가 옆 음식을 많이 먹었거나 너무 작으면 → 크기 조절 또는 삭제.
+   - 진행 위치는 화면 위 `N / 50`으로 본다 (모든 사진이 이미 라벨돼 있어 "다음 미완료"는 안 먹힌다).
+4. 끝나면 서버를 띄운 사람이 `kentech_labels.csv`를 커밋·푸시 (각자 따로 했으면 각자 커밋 — 서로 다른 사진의 줄만 바뀌어 git이 합친다).
+5. 모델 담당이 `prepare_dataset.py kentech --labels kentech_labels.csv`를 다시 돌린다 (예전 crop은 지우고 새로 만든다).
 
 메뉴를 추가하려면 `menu_classes.csv`에 한 줄 넣고(class_id는 이어서) 위 스크립트를 다시 돌린다.

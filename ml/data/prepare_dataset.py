@@ -20,6 +20,7 @@ import hashlib
 import json
 import math
 import random
+import shutil
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -55,6 +56,8 @@ def aihub(src: Path, per_class: int | None, seed: int = 0):
     rng = random.Random(seed)
     missing = []
     for r in classes:
+        if not r["aihub_class"]:  # 학식 전용 클래스 (AI Hub에 없음, 학식 사진으로만 학습)
+            continue
         files = sorted(by_folder.get(r["aihub_class"], []))
         if not files:
             missing.append(r["aihub_class"])
@@ -89,7 +92,7 @@ def extract_aihub(zip_path: Path, dest: Path) -> int:
         n = info.filename if info.flag_bits & 0x800 else info.orig_filename.encode("cp437").decode("cp949")
         return unicodedata.normalize("NFC", n)
 
-    wanted = {r["aihub_class"] for r in load_classes()}
+    wanted = {r["aihub_class"] for r in load_classes() if r["aihub_class"]}
     n = 0
     with zipfile.ZipFile(zip_path) as outer:
         for info in outer.infolist():
@@ -110,15 +113,16 @@ def extract_aihub(zip_path: Path, dest: Path) -> int:
     return n
 
 
-def pack(zip_path: Path, max_side: int = 256) -> int:
-    """menu_cls/를 Colab에 올릴 ZIP으로 묶는다. 링크 대신 실제 파일, 긴 변 max_side로 줄여 용량을 줄인다 (학습은 224 사용)."""
+def pack(zip_path: Path, max_side: int = 256, domain: str = "*") -> int:
+    """menu_cls/를 학습 PC에 보낼 ZIP으로 묶는다. 링크 대신 실제 파일, 긴 변 max_side로 줄여 용량을 줄인다 (학습은 224 사용).
+    domain="kentech"이면 학식 사진과 labels.json만 묶는다 (AI Hub는 이미 보낸 뒤 라벨만 바뀌었을 때)."""
     import io
     import zipfile
 
     n = 0
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_STORED) as z:  # JPEG는 이미 압축돼 있어 다시 압축하지 않는다
         z.write(OUT / "labels.json", "menu_cls/labels.json")
-        for f in sorted(OUT.glob("*/*/*/*")):
+        for f in sorted(OUT.glob(f"{domain}/*/*/*")):
             if f.suffix.lower() not in EXTS:
                 continue
             img = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
@@ -148,6 +152,7 @@ def kentech(photos: Path, labels: list[Path]):
     for p, row in rows:
         if owner.setdefault(row["file"], p) != p:  # 같은 사진을 두 명이 라벨링하면 잘린 이미지가 서로 덮어쓴다
             raise ValueError(f"{row['file']}이(가) {owner[row['file']].name}와 {p.name}에 둘 다 있음 → 한쪽에서 지우기")
+    shutil.rmtree(OUT / "kentech", ignore_errors=True)  # 검수로 지운 네모의 예전 crop이 남지 않게 매번 새로 만든다
     for p, row in rows:
         if not row["menu"]:  # 검토했지만 쓸 음식이 없는 사진
             continue
@@ -187,11 +192,12 @@ if __name__ == "__main__":
     x.add_argument("--dest", type=Path, default=HERE / "raw" / "aihub")
     pk = sub.add_parser("pack")
     pk.add_argument("--zip", type=Path, default=HERE / "menu_cls_256.zip")
+    pk.add_argument("--domain", default="*", help="kentech → 학식 사진만 (menu_cls_kentech.zip 등으로 따로 저장)")
     args = ap.parse_args()
     if args.cmd == "aihub":
         aihub(args.src, args.per_class)
     elif args.cmd == "pack":
-        print("묶은 이미지:", pack(args.zip))
+        print("묶은 이미지:", pack(args.zip, domain=args.domain))
     elif args.cmd == "aihub-extract":
         print("풀어낸 이미지:", extract_aihub(args.zip, args.dest))
     else:

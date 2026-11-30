@@ -115,11 +115,11 @@ The detailed training plan is in `MODEL_SPEC.md` (English: `MODEL_SPEC_EN.md`).
 |---|---|
 | Task | Image classification (one tray region → menu class) |
 | Model | Fine-tuned ImageNet-pretrained MobileNetV3-Large (a lightweight model chosen for mobile-browser inference) |
-| Data | AI Hub Korean food images and reviewed KENTECH region images; trained on 67 classes, excluding plain rice |
+| Data | AI Hub Korean food images and reviewed KENTECH region images; trained on 71 classes, excluding plain rice (67 from AI Hub + 4 cafeteria-only: green salad, pork cutlet, pickled radish/pickles, pasta) |
 | User input | One tray photo (JPEG/PNG) |
 | Preprocessing | User crop → RGB → aspect-preserving resize and padding to 224×224 → float32, ImageNet normalization → NCHW. Identical for validation and inference; augmentation only in training |
 | Model input | `float32` tensor `[N, 3, 224, 224]` (N = number of CNN regions the user confirmed) |
-| Model output | `float32` logits `[N, 67]` (C = 67). After softmax, top-3 classes and probabilities per region |
+| Model output | `float32` logits `[N, 71]` (C = 71). After softmax, top-3 classes and probabilities per region |
 | Service action | At or above the threshold, preselect the top-1 class; below it, require confirmation. Nutrients are computed from the final menu ID |
 | Metrics | (1) Top-1/top-3 accuracy on the AI Hub test split (2) top-1/top-3 accuracy on the **real cafeteria region test set** (3) inference time in phone browsers |
 | Where it runs | In the browser (PyTorch → ONNX → ONNX Runtime Web). No server or GPU required |
@@ -184,7 +184,7 @@ In the default recognition path, the photo and crops are processed only in brows
 | Table | Main fields | Purpose |
 |---|---|---|
 | profiles | id, role, reference_profile, target_version | adult_male/adult_female chosen at setup, referencing KDRI 2025 defaults. Body composition and activity for O1 are optional fields |
-| model_classes | class_id PK (0–66), class_name | 67 rows, identical to the CSV and ONNX output indices |
+| model_classes | class_id PK (0–70), class_name | 71 rows, identical to the CSV and ONNX output indices |
 | menus | id PK, name, manual_only, kcal, carb, protein, fat, sodium | Per-serving nutrients for each real menu. Plain rice is manual_only |
 | model_class_menu_map | model_class_id FK, menu_id FK | Composite PK. Mapping to manual_only menus is blocked |
 | weekly_menu | date, meal, corner, menu_id FK | Dishes actually served and recommendation candidates |
@@ -194,7 +194,7 @@ In the default recognition path, the photo and crops are processed only in brows
 | dataset_contributions | contribution_id PK, user_id, storage_path, consent_at, consent_version, status, reviewed_at, reviewed_by, withdrawn_at, deletion_requested_at, deleted_at | Consent, review and deletion history per original photo |
 | contribution_crops | contribution_id FK, crop_id, storage_path, candidate_menu_id, verified_class_id FK | Derived crop paths per original, candidate menu and reviewed class. Composite PK; label is NULL before review |
 
-Output column 0–66 = CSV class_id = `model_classes.class_id` (PK). The composite PK and two FKs of `model_class_menu_map(model_class_id, menu_id)` express a many-to-many relation: one class can link to several cooked dishes, and one dish can link to several classes. Plain rice is registered only as a manual menu and excluded from mapping writes. The number of real menus is independent of the 67 outputs.
+Output column 0–70 = CSV class_id = `model_classes.class_id` (PK). The composite PK and two FKs of `model_class_menu_map(model_class_id, menu_id)` express a many-to-many relation: one class can link to several cooked dishes, and one dish can link to several classes. Plain rice is registered only as a manual menu and excluded from mapping writes. The number of real menus is independent of the 71 outputs.
 
 User Correction Rate is the share of saved CNN regions whose final dish does not belong to the original top-1 class. Because IDs cannot be compared directly under a many-to-many mapping, the set of menus linked to the top-1 class at prediction time is preserved. Choosing a dish inside that set counts as keeping top-1; choosing outside it counts as a correction. Regions saved with top-1 unchanged are included in the denominator. Cancelled or unsaved entries and plain rice or dishes added manually without the CNN are excluded. It measures how often users correct the service and is separate from test top-1 accuracy on independent ground-truth labels.
 
@@ -215,7 +215,7 @@ Personal records are limited to their owner by RLS; writes to menus, schedules a
 | Model size | Slow first download | Measure the actual ONNX size and first load time; show progress and cache. If needed, verify int8 accuracy and operator support |
 | Phone-browser inference time | Latency depends on region count and device | Run confirmed regions as one batch; verify each of the two speed targets in §9 |
 | Gap between training data and cafeteria photos (domain shift) | Lower accuracy on real photos | Collect across dates and menus; additional training on reviewed cafeteria train data |
-| Cafeteria dishes missing from AI Hub classes | Too few samples in that domain | Review the 67-class mapping and add cafeteria photos for those dishes. Manual dish selection is supported |
+| Cafeteria dishes missing from AI Hub classes | Too few samples in that domain | Add frequent dishes as cafeteria-only classes (green salad, pork cutlet, pickled radish/pickles and pasta were added, learned from cafeteria photos only) and add cafeteria photos for those dishes. Manual dish selection is supported |
 | Tray region position differs per photo | Wrong region input | The user draws and adjusts each region on the preview |
 | Unsupported ONNX operators | Conversion failure | Use a standard torchvision model and opset 17; compare outputs with ONNX Runtime right after conversion |
 | AI Hub data terms | Plan change if unusable | Downloaded under the research-use agreement and verified on 2026-11-22. Fallback if access is withdrawn: a Kaggle Korean food image dataset + cafeteria photos |
@@ -231,7 +231,7 @@ Personal records are limited to their owner by RLS; writes to menus, schedules a
 - [ ] `PRD.md` and `MODEL_SPEC.md` are in GitHub, and no secrets are committed.
 
 **Final submission**
-- [ ] Initial operation and integration checks use at least 50 real cafeteria regions. Those 50 development regions are excluded from the independent test. With 30 images per class (train 18 / validation 6 / test 6), the recommended test set for 67 classes is 402 images; with a later 50 per class (30/10/10), 670. Date groups are separated first, and the report states the number of evaluated classes out of 67, samples per class, and classes that could not be evaluated or have few samples. Performance on small classes is reported as provisional.
+- [ ] Initial operation and integration checks use at least 50 real cafeteria regions. Those 50 development regions are excluded from the independent test. With 30 images per class (train 18 / validation 6 / test 6), the recommended test set for 71 classes is 426 images; with a later 50 per class (30/10/10), 710. Date groups are separated first, and the report states the number of evaluated classes out of 71, samples per class, and classes that could not be evaluated or have few samples. Performance on small classes is reported as provisional.
 - [ ] Evaluate against targets of top-1 ≥ 70% and top-3 ≥ 90% on the independent cafeteria test, stating the evaluation scope.
 - [ ] Report both AI Hub test-split accuracy and real cafeteria photo accuracy.
 - [ ] Daily and weekly targets are computed for both default profiles without body-composition input, and no dish is recommended because of a sodium shortfall.

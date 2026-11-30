@@ -36,3 +36,6 @@ htmlcov/
 /final-project-task1.pdf
 /proposal_task1/
 /submission/
+
+# AI 라벨 원본 묶음 (인스타 캡션 포함, 저장소에 올리지 않음)
+kentech_label_review_500/

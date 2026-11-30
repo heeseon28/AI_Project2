@@ -181,7 +181,12 @@ def train(a):
     log = {"model": a.model, "device": dev.type, "classes": n}
     best = None
     if a.resume:  # 1·2단계는 이미 끝났다: 그 가중치에서 3단계만 다시 한다
-        m.load_state_dict(torch.load(a.resume, map_location=dev))
+        sd, own = torch.load(a.resume, map_location=dev), m.state_dict()
+        for k, v in sd.items():
+            if v.shape != own[k].shape:  # 클래스가 늘었다: 기존 클래스 행은 그대로 쓰고 새 클래스 행만 새로 초기화한 값
+                own[k][: v.shape[0]] = v
+                sd[k] = own[k]
+        m.load_state_dict(sd)
         log["resumed_from"] = str(a.resume)
     else:
         tr, va = loader(ai_train, True), loader(ai_val, False)
@@ -205,12 +210,15 @@ def train(a):
         log["stage2_val_macro_f1"] = run_stage("stage2", m, opt, sched, tr, va, a.epochs2, 3, dev, n, out, a.max_batches)
         best = "stage2"
 
-    # 3단계: 학식 적응 (학식 train + 같은 수의 AI Hub train, 전 층 3e-5, T_max=10, 최대 10 epoch, 학식 val 기준)
+    # 3단계: 학식 적응 (학식 train + 같은 수의 AI Hub train, backbone 3e-5·head 3e-4, T_max=10, 최대 10 epoch, 학식 val 기준)
+    # head만 높게: 학식 전용 클래스(그린샐러드 등)의 출력 행은 3단계에서 처음 배운다
     k_train, k_val = folder("kentech", "train", TRAIN_TF), folder("kentech", "val", EVAL_TF)
     if k_train and k_val:
         idx = torch.randperm(len(ai_train), generator=torch.Generator().manual_seed(42))[: len(k_train)].tolist()
         mix = ConcatDataset([k_train, torch.utils.data.Subset(ai_train, idx)])
-        opt = torch.optim.AdamW(m.parameters(), lr=3e-5, weight_decay=1e-4)
+        head = head_params(m)
+        head_ids = {id(p) for p in head}
+        opt = torch.optim.AdamW([{"params": [p for p in m.parameters() if id(p) not in head_ids], "lr": 3e-5}, {"params": head, "lr": 3e-4}], weight_decay=1e-4)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epochs3)
         log["stage3_val_macro_f1"] = run_stage("stage3", m, opt, sched, loader(mix, True), loader(k_val, False), a.epochs3, 3, dev, n, out, a.max_batches)
         best = "stage3"

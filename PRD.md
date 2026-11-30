@@ -113,11 +113,11 @@ KENTECH 학생이 식판 사진에서 음식 영역을 지정하면 팀이 직�
 |---|---|
 | 과제 | 이미지 분류 (식판 한 칸 → 메뉴 클래스) |
 | 모델 | ImageNet 사전 학습 MobileNetV3-Large를 fine-tuning (모바일 브라우저 추론을 위해 경량 모델 선택) |
-| 데이터 | AI Hub 한국 음식 이미지와 검수된 KENTECH 칸 이미지. 쌀밥을 제외한 67개 클래스에 대해 학습한다 |
+| 데이터 | AI Hub 한국 음식 이미지와 검수된 KENTECH 칸 이미지. 쌀밥을 제외한 71개 클래스(AI Hub 67개 + 학식 전용 4개: 그린샐러드·돈까스·단무지·피클·파스타)에 대해 학습한다 |
 | 사용자 입력 | 식판 사진 1장 (JPEG/PNG) |
 | 전처리 | 사용자 Crop → RGB → 비율 유지 축소·확대 및 224×224 패딩 → Float32, ImageNet 정규화 → NCHW. 검증·추론은 동일하며 학습에만 증강한다 |
 | 모델 입력 | `float32` 텐서 `[N, 3, 224, 224]` (N = 사용자가 확정한 CNN 영역 수) |
-| 모델 출력 | `float32` logits `[N, 67]` (C = 67). Softmax 후 칸별 Top-3와 예측 확률 |
+| 모델 출력 | `float32` logits `[N, 71]` (C = 71). Softmax 후 칸별 Top-3와 예측 확률 |
 | 서비스 동작 | 임계값 이상이면 Top-1 클래스를 미리 선택하고 미만이면 확인을 요구한다. 최종 메뉴 ID로 영양을 계산한다 |
 | 평가 지표 | (1) AI Hub 테스트 분할 top-1/top-3 정확도 (2) **학식 실사진 칸 테스트셋** top-1/top-3 정확도 (3) 휴대폰 브라우저 추론 시간 |
 | 추론 위치 | 브라우저 (PyTorch → ONNX → ONNX Runtime Web). 서버·GPU 불필요 |
@@ -182,7 +182,7 @@ UI 요구사항
 | 테이블 | 주요 필드 | 용도 |
 |---|---|---|
 | profiles | id, role, reference_profile, target_version | 최초 설정에서 adult_male/adult_female 선택, KDRI 2025 기본값 참조. O1 전용 체성분·활동량은 선택 필드 |
-| model_classes | class_id PK (0~66), class_name | CSV 및 ONNX 인덱스와 같은 67행 |
+| model_classes | class_id PK (0~70), class_name | CSV 및 ONNX 인덱스와 같은 71행 |
 | menus | id PK, name, manual_only, kcal, carb, protein, fat, sodium | 실제 메뉴별 1인분 영양. 쌀밥은 manual_only |
 | model_class_menu_map | model_class_id FK, menu_id FK | 복합 PK. manual_only 메뉴 매핑 차단 |
 | weekly_menu | date, meal, corner, menu_id FK | 실제 제공 메뉴와 추천 후보 |
@@ -192,7 +192,7 @@ UI 요구사항
 | dataset_contributions | contribution_id PK, user_id, storage_path, consent_at, consent_version, status, reviewed_at, reviewed_by, withdrawn_at, deletion_requested_at, deleted_at | 원본 단위 동의·검수·삭제 이력 |
 | contribution_crops | contribution_id FK, crop_id, storage_path, candidate_menu_id, verified_class_id FK | 원본별 파생 경로와 후보 메뉴·검수 클래스. 복합 PK, 검수 전 라벨은 NULL |
 
-출력 열 0~66 = CSV class_id = `model_classes.class_id`(PK). `model_class_menu_map(model_class_id, menu_id)`의 복합 PK와 두 FK로 다대다 관계를 표현한다. 한 클래스에 여러 조리 메뉴가 연결될 수 있고 한 메뉴도 여러 클래스에 연결될 수 있다. 쌀밥은 수동 메뉴로만 등록하고 매핑 쓰기에서 제외한다. 실제 메뉴 수는 67개 출력과 독립적이다.
+출력 열 0~70 = CSV class_id = `model_classes.class_id`(PK). `model_class_menu_map(model_class_id, menu_id)`의 복합 PK와 두 FK로 다대다 관계를 표현한다. 한 클래스에 여러 조리 메뉴가 연결될 수 있고 한 메뉴도 여러 클래스에 연결될 수 있다. 쌀밥은 수동 메뉴로만 등록하고 매핑 쓰기에서 제외한다. 실제 메뉴 수는 71개 출력과 독립적이다.
 
 User Correction Rate는 저장이 완료된 CNN 칸 중 최종 실제 메뉴가 원래 Top-1 클래스에 속하지 않은 칸의 비율이다. 다대다 매핑에서는 서로 다른 ID를 직접 비교할 수 없으므로 예측 시점의 Top-1 연결 메뉴 집합을 보존한다. 그 집합 안에서 세부 메뉴를 고르면 Top-1 유지, 밖에서 고르면 수정으로 센다. Top-1을 그대로 확정·저장한 건도 분모에 포함한다. 취소·미저장 및 CNN 없이 수동 추가한 쌀밥·메뉴는 제외한다. 서비스의 수정 빈도이며 독립 정답 라벨의 Test Top-1 Accuracy와 별도다.
 
@@ -213,7 +213,7 @@ User Correction Rate는 저장이 완료된 CNN 칸 중 최종 실제 메뉴가 
 | 모델 크기 | 최초 다운로드 지연 | 실제 ONNX 크기와 첫 로딩 시간 측정, 진행 표시와 캐시 적용. 필요 시 int8 정확도·연산 지원 검증 |
 | 휴대폰 브라우저 추론 시간 | 칸 수·기기에 따른 지연 | 확정한 칸을 한 배치로 추론하고 §9의 두 속도 목표를 각각 검증 |
 | 학습 데이터와 학식 사진의 차이 (도메인 차이) | 실사진 정확도 하락 | 날짜·메뉴를 분산해 수집하고 검수된 학식 train으로 추가 학습 |
-| 학식 메뉴가 AI Hub 클래스에 없음 | 해당 도메인 표본 부족 | 67개 매핑을 검토하고 해당 학식 사진을 보강한다. 수동 메뉴 선택 지원 |
+| 학식 메뉴가 AI Hub 클래스에 없음 | 해당 도메인 표본 부족 | 자주 나오는 메뉴는 학식 전용 클래스로 추가하고(그린샐러드·돈까스·단무지·피클·파스타 4개 추가, 학식 사진으로만 학습) 해당 학식 사진을 보강한다. 수동 메뉴 선택 지원 |
 | 식판 칸 위치가 사진마다 다름 | 잘못된 영역 입력 | 사용자가 미리보기에서 각 영역을 직접 지정하고 수정한다 |
 | ONNX 미지원 연산 | 변환 실패 | torchvision 표준 모델과 opset 17 사용, 변환 직후 ONNX Runtime으로 출력 비교 |
 | AI Hub 데이터 사용 조건 | 사용 불가 시 계획 변경 | 연구 목적 이용 동의 후 2026-11-22 다운로드·확인 완료. 이용이 막히면 대안: Kaggle 한식 이미지 데이터셋 + 학식 사진 |
@@ -229,7 +229,7 @@ User Correction Rate는 저장이 완료된 CNN 칸 중 최종 실제 메뉴가 
 - [ ] GitHub에 `PRD.md`, `MODEL_SPEC.md`가 있고, 비밀값이 커밋돼 있지 않다.
 
 **최종 제출**
-- [ ] 초기 작동·연동 확인에는 학식 실사진 50칸 이상을 쓴다. 개발에 사용한 50칸은 독립 Test에서 제외한다. 클래스별 30장(Train 18 / Validation 6 / Test 6) 확보 시 67개 클래스의 권장 Test는 402장, 후속 50장(30/10/10) 확보 시 670장이다. 날짜 그룹을 우선 분리하고 실제 평가 클래스 수/67, 클래스별 표본 수, 평가 불가·소표본 클래스를 명시한다. 표본이 적은 클래스의 성능은 잠정값으로 보고한다.
+- [ ] 초기 작동·연동 확인에는 학식 실사진 50칸 이상을 쓴다. 개발에 사용한 50칸은 독립 Test에서 제외한다. 클래스별 30장(Train 18 / Validation 6 / Test 6) 확보 시 71개 클래스의 권장 Test는 426장, 후속 50장(30/10/10) 확보 시 710장이다. 날짜 그룹을 우선 분리하고 실제 평가 클래스 수/71, 클래스별 표본 수, 평가 불가·소표본 클래스를 명시한다. 표본이 적은 클래스의 성능은 잠정값으로 보고한다.
 - [ ] 독립 학식 Test에서 Top-1 70%, Top-3 90% 이상을 목표로 평가하고 평가 범위를 병기한다.
 - [ ] AI Hub 테스트 분할 정확도와 학식 실사진 정확도를 둘 다 보고한다.
 - [ ] 체성분 입력 없이 두 기본 프로필 각각의 일·주 목표가 계산되고, 나트륨 부족을 이유로 추천하지 않는다.

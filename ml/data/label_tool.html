@@ -43,7 +43,7 @@
   <p id="err"></p>
   <p class="muted">
     사진 위를 끌어 음식 하나마다 네모를 그린다 → 클래스를 고른다. 네모 끌기 = 이동, 흰 점 = 크기, Delete = 선택 네모 삭제.<br>
-    67개 클래스에 없는 음식은 그리지 않는다. 쓸 음식이 하나도 없으면 네모 없이 저장한다(검토 완료 표시).
+    모델 클래스에 없는 음식은 그리지 않는다. 쓸 음식이 하나도 없으면 네모 없이 저장한다(검토 완료 표시).
   </p>
 </div>
 <script>
@@ -57,7 +57,7 @@ function fit(r) {
 }
 
 async function init() {
-  S = await (await fetch("/api/state")).json();
+  S = await (await fetch("/api/state" + location.search)).json();  // 주소의 part=k/n 으로 몫을 고른다
   $("classlist").innerHTML = S.classes.map((c) => `<option value="${c}">`).join("");
   idx = Math.max(0, S.items.findIndex((it) => !(it.file in S.labels)));
   load();
@@ -72,7 +72,7 @@ function load() {
   $("caption").textContent = it.caption;
   $("hints").innerHTML = it.hints.map((c, i) => `<button data-c="${c}">${i < 9 ? i + 1 + ". " : ""}${c}</button>`).join("") || '<span class="muted">캡션에서 찾은 클래스 없음 — 검색으로 고르기</span>';
   $("err").textContent = "";
-  const done = Object.keys(S.labels).length;
+  const done = S.items.filter((it) => it.file in S.labels).length;  // 내 몫 안에서만 센다
   $("progress").textContent = `완료 ${done} / ${S.items.length}`;
   render();
 }
