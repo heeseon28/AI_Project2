@@ -5,11 +5,13 @@ import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent 
 import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
 import { cropRegion, moveRegion, regionFromPoints, resizeRegion, type Region } from "@/lib/tray";
-import { MEAL_LABEL, PORTIONS, type Meal, type Menu } from "@/lib/types";
+import { MEAL_LABEL, PORTIONS, type Food, type Meal, type Menu, type Nutrients } from "@/lib/types";
 import { saveMeal } from "./actions";
+import { FoodSearch } from "./FoodSearch";
 
 // auto: AI가 기본 선택한 메뉴. 사용자가 고르기 전까지는 영역을 옮기면 새 예측으로 바뀐다
-type Pick = { menuId: number | null; portion: number; auto?: boolean };
+// food: "기타 · 직접 입력"으로 고른 식약처 음식 (menuId 대신)
+type Pick = { menuId: number | null; food?: Food; portion: number; auto?: boolean };
 type AiState = "idle" | "loading" | "ready" | "failed";
 const AI_BADGE: Record<AiState, [string, string]> = {
   idle: ["AI 인식", "bg-gray-100 text-gray-700"],
@@ -26,16 +28,20 @@ const MIN_DRAG = 0.02; // 이보다 짧게 끌면 탭으로 보고 영역을 만
 export function LogForm({
   menus,
   menuClasses,
+  menuExtras,
   defaultMeal,
   loggedIn,
 }: {
   menus: Menu[];
   menuClasses: Partial<Record<Meal, number[]>>;
+  menuExtras: Partial<Record<Meal, { id: number; name: string }[]>>;
   defaultMeal: Meal;
   loggedIn: boolean;
 }) {
   const [meal, setMeal] = useState<Meal>(defaultMeal);
   const todayClasses = menuClasses[meal]; // 오늘 이 끼니 식단표 → CNN 후보 가산점
+  const extras = menuExtras[meal] ?? []; // 오늘 식단표 중 모델 클래스가 없는 메뉴 → 확인 필요 칸의 추가 칩
+  const [searchFor, setSearchFor] = useState<number | null>(null); // 음식 검색창을 연 영역
   const [photo, setPhoto] = useState<{ url: string; aspect: number } | null>(null);
   const [regions, setRegions] = useState<Region[]>([]);
   const [draft, setDraft] = useState<Region | null>(null);
@@ -78,7 +84,7 @@ export function LogForm({
           const next = { ...p };
           regions.forEach((r, i) => {
             const cur = next[r.id];
-            if (!cur || (cur.menuId != null && !cur.auto)) return; // 사용자가 고른 건 건드리지 않는다
+            if (!cur || cur.food || (cur.menuId != null && !cur.auto)) return; // 사용자가 고른 건 건드리지 않는다
             const pr = res.predictions[i];
             const menuId = pr.confident ? (byClass.get(pr.top3[0].classId) ?? null) : null;
             next[r.id] = { ...cur, menuId, auto: menuId != null };
@@ -168,16 +174,23 @@ export function LogForm({
   }
 
   const update = (id: number, patch: Partial<Pick>) => setPicks((p) => ({ ...p, [id]: { ...p[id], ...patch } }));
+  const pickMenu = (id: number, menuId: number | null) => update(id, { menuId, food: undefined, auto: false });
+  const pickFood = (id: number, food: Food) => {
+    update(id, { menuId: null, food, auto: false });
+    setSearchFor(null);
+  };
   const byId = new Map(menus.map((m) => [m.id, m]));
-  const chosen = regions
-    .map((r) => picks[r.id])
-    .filter((p): p is Pick & { menuId: number } => p?.menuId != null)
-    .map((p) => ({ menu: byId.get(p.menuId)!, portion: p.portion }));
+  const chosen = regions.flatMap((r): { menu: Nutrients; portion: number; item: Parameters<typeof saveMeal>[0]["items"][number] }[] => {
+    const p = picks[r.id];
+    if (p?.food) return [{ menu: p.food, portion: p.portion, item: { food_code: p.food.code, portion: p.portion } }];
+    const m = p?.menuId != null ? byId.get(p.menuId) : undefined;
+    return m ? [{ menu: m, portion: p.portion, item: { menu_id: m.id, portion: p.portion } }] : [];
+  });
   const total = sumItems(chosen);
 
   function onSave() {
     startSaving(async () => {
-      const err = await saveMeal({ meal, items: chosen.map((c) => ({ menu_id: c.menu.id, portion: c.portion })) });
+      const err = await saveMeal({ meal, items: chosen.map((c) => c.item) });
       if (err) setStatus(err);
     });
   }
@@ -272,6 +285,7 @@ export function LogForm({
           {ai === "failed"
             ? "AI 모델을 불러오지 못했어요. 잘린 이미지를 보고 직접 골라 주세요."
             : "영역마다 메뉴 후보 3개와 모델 예측 확률을 보여 드려요. 확률이 낮으면 '확인 필요'로 표시돼요. 후보를 누르거나 목록에서 직접 고를 수 있어요."}
+          {" 목록에 없는 음식은 '기타 · 직접 입력'으로 찾아요."}
           {ai !== "failed" && todayClasses?.length ? ` 오늘 ${MEAL_LABEL[meal]} 식단표 메뉴에 가산점을 줘요.` : ""}
         </p>
         {!regions.length && (
@@ -292,11 +306,12 @@ export function LogForm({
                     <span className="h-12 w-12 rounded bg-gray-100" />
                   )}
                   <select
-                    value={p.menuId ?? ""}
-                    onChange={(e) => update(r.id, { menuId: e.target.value ? Number(e.target.value) : null, auto: false })}
+                    value={p.food ? "food" : (p.menuId ?? "")}
+                    onChange={(e) =>
+                      e.target.value === "food" ? setSearchFor(r.id) : pickMenu(r.id, e.target.value ? Number(e.target.value) : null)
+                    }
                     className="min-w-0 flex-1 rounded border p-1 text-sm"
                     aria-label={`영역 ${i + 1} 메뉴`}
-                    disabled={!menus.length}
                   >
                     <option value="">{menus.length ? "메뉴 선택" : "메뉴 데이터 준비 중"}</option>
                     {menus.map((m) => (
@@ -304,6 +319,7 @@ export function LogForm({
                         {m.name}
                       </option>
                     ))}
+                    <option value="food">{p.food ? `${p.food.name.replaceAll("_", " ")} (직접 입력)` : "기타 · 직접 입력…"}</option>
                   </select>
                   <select
                     value={p.portion}
@@ -329,7 +345,7 @@ export function LogForm({
                           key={c.classId}
                           type="button"
                           disabled={menuId == null}
-                          onClick={() => update(r.id, { menuId: menuId!, auto: false })}
+                          onClick={() => pickMenu(r.id, menuId!)}
                           aria-pressed={on}
                           className={`rounded-full border px-2 py-0.5 ${on ? "bg-black text-white" : ""} disabled:cursor-default`}
                         >
@@ -337,6 +353,37 @@ export function LogForm({
                         </button>
                       );
                     })}
+                    {/* 확신이 낮으면 모델이 모르는 음식일 수 있다: 오늘 식단표의 클래스 없는 메뉴와 직접 입력을 같이 보여 준다 */}
+                    {!pred.confident &&
+                      extras.map((m) => (
+                        <button
+                          key={`menu-${m.id}`}
+                          type="button"
+                          onClick={() => pickMenu(r.id, m.id)}
+                          aria-pressed={p.menuId === m.id}
+                          className={`rounded-full border border-dashed px-2 py-0.5 ${p.menuId === m.id ? "bg-black text-white" : ""}`}
+                        >
+                          {m.name}
+                        </button>
+                      ))}
+                    {!pred.confident && (
+                      <button type="button" onClick={() => setSearchFor(r.id)} className="rounded-full border border-dashed px-2 py-0.5">
+                        기타 · 직접 입력
+                      </button>
+                    )}
+                  </div>
+                )}
+                {p.food && searchFor !== r.id && (
+                  <p className="pl-20 text-xs text-gray-600">
+                    직접 입력: {p.food.name.replaceAll("_", " ")} · 1인분 {p.food.serving} · {Math.round(p.food.kcal)}kcal{" "}
+                    <button type="button" onClick={() => setSearchFor(r.id)} className="underline">
+                      바꾸기
+                    </button>
+                  </p>
+                )}
+                {searchFor === r.id && (
+                  <div className="pl-20">
+                    <FoodSearch label={`영역 ${i + 1} 음식 검색`} onPick={(f) => pickFood(r.id, f)} onClose={() => setSearchFor(null)} />
                   </div>
                 )}
               </li>

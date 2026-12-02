@@ -64,6 +64,7 @@ Guests can try everything from photo selection to nutrient display. Weekly analy
 |---|---|---|
 | F1 | Tray capture/upload | On the photo preview, the user adds, moves, resizes and confirms each crop region |
 | F2 | **CNN menu recognition** | Batch inference on the confirmed regions in the browser; show top-3 classes and model probabilities for each |
+| F2a | Other · manual entry | Foods outside the model classes are found by name in the MFDS food database (19,738 foods, per-serving values) and logged. Regions needing review also show today's menu items that have no model class as chips |
 | F3 | Needs-confirmation handling | Below the threshold chosen on cafeteria validation data, the user must explicitly choose the dish |
 | F4 | Correction | Fix via candidates or menu search; record the original top-1 and the final dish separately |
 | F5 | Nutrition | Per-serving values from the MFDS food nutrient database (institutional-catering entries preferred) × portion. Nutrition seed for plain rice and actual cafeteria menus: `ml/data/menus_seed.csv`. Marked as "estimate" |

@@ -65,6 +65,7 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
    - ✅ Supabase 생성(2026-11-30), `0001_init.sql` 실행, 메뉴 72개 입력, Vercel 환경변수 설정. 배포 사이트에서 메뉴 72개 로드 확인.
    - 로그인은 이메일+비밀번호로 바꿈(2026-12-02). 매직링크는 Supabase 기본 메일 서버가 팀원에게만, 시간당 2통만 보내 친구가 `email rate limit exceeded`로 막혔음. Authentication → Sign In / Providers → Email의 **Confirm email을 꺼야** 가입 즉시 로그인됨.
    - 저장한 기록은 홈 목록의 "수정"(`/log/[id]`)에서 끼니·메뉴·양을 고치거나 지울 수 있음.
+   - ✅ "기타 · 직접 입력"(2026-12-02): `0002_foods.sql` 실행, `foods`에 `ml/data/foods_seed.csv` 19,738행 임포트, `supabase/seed/frequent_menus.sql`로 자주 나오는 클래스 밖 음식 22개를 menus에 등록(총 94개). 0002는 다시 돌리지 않음.
    - 확인 전: 배포 사이트에서 가입·로그인, 기록 저장·수정.
    - 관리자 지정: 로그인 후 SQL Editor에서 `update profiles set role = 'admin' where id = (select id from auth.users where email = '<이메일>');`
    - 아직 안 함: PRD 7절과의 차이(`model_classes`, `model_class_menu_map`, predictions 필드). 지금은 `menus.model_class_id` 1:1이다.

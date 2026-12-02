@@ -1,4 +1,4 @@
-import type { GoalMode, Menu, Nutrients, Profile } from "@/lib/types";
+import type { GoalMode, Nutrients, Profile } from "@/lib/types";
 
 export const NUTRIENT_KEYS = ["kcal", "carb", "protein", "fat", "sodium"] as const;
 export const NUTRIENT_LABEL: Record<keyof Nutrients, string> = {
@@ -31,7 +31,7 @@ export function add(a: Nutrients, b: Nutrients, scale = 1): Nutrients {
   };
 }
 
-export function sumItems(items: { menu: Menu; portion: number }[]): Nutrients {
+export function sumItems(items: { menu: Nutrients; portion: number }[]): Nutrients {
   return items.reduce((acc, i) => add(acc, i.menu, i.portion), ZERO);
 }
 

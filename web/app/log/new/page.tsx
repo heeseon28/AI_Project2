@@ -19,24 +19,28 @@ async function NewLog() {
   let menus: Menu[] = [];
   let loggedIn = false;
   const menuClasses: Partial<Record<Meal, number[]>> = {}; // 오늘 끼니별 식단표의 CNN 클래스 → 후보 가산점
+  const menuExtras: Partial<Record<Meal, { id: number; name: string }[]>> = {}; // 오늘 식단표 중 모델 클래스가 없는 메뉴 → 추가 칩
   if (supabaseConfigured) {
     const supabase = await createClient();
     const [menuRes, todayRes] = await Promise.all([
       supabase.from("menus").select("*").order("name").returns<Menu[]>(),
       supabase
         .from("weekly_menu")
-        .select("meal, menu:menus(model_class_id)")
+        .select("meal, menu:menus(id, name, model_class_id)")
         .eq("date", kstDate())
-        .returns<{ meal: Meal; menu: { model_class_id: number | null } }[]>(),
+        .returns<{ meal: Meal; menu: { id: number; name: string; model_class_id: number | null } }[]>(),
     ]);
     menus = menuRes.data ?? [];
-    for (const r of todayRes.data ?? []) if (r.menu.model_class_id != null) (menuClasses[r.meal] ??= []).push(r.menu.model_class_id);
+    for (const { meal, menu } of todayRes.data ?? []) {
+      if (menu.model_class_id != null) (menuClasses[meal] ??= []).push(menu.model_class_id);
+      else (menuExtras[meal] ??= []).push({ id: menu.id, name: menu.name });
+    }
     loggedIn = (await getSession()) !== null;
   }
   return (
     <>
       <h1 className="text-xl font-bold">식판 인식</h1>
-      <LogForm menus={menus} menuClasses={menuClasses} defaultMeal={currentMeal()} loggedIn={loggedIn} />
+      <LogForm menus={menus} menuClasses={menuClasses} menuExtras={menuExtras} defaultMeal={currentMeal()} loggedIn={loggedIn} />
     </>
   );
 }

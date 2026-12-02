@@ -22,6 +22,9 @@ export type Nutrients = {
 
 export type Menu = Nutrients & { id: number; name: string; price: number | null; model_class_id: number | null };
 
+/** 식약처 음식 DB(foods)의 한 음식, 1인분 값. "기타 · 직접 입력"에서 고른다. */
+export type Food = Nutrients & { code: string; name: string; origin: string; serving: string };
+
 export type WeeklyMenuRow = {
   date: string; // YYYY-MM-DD
   meal: Meal;
