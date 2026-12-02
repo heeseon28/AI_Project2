@@ -9,6 +9,7 @@
 | `prepare_dataset.py` | AI Hub ZIP에서 AI Hub 클래스(67개)만 풀기, AI Hub → `menu_cls/aihub/{train,val,test}`, 학식 사진 → `menu_cls/kentech/{train,val,test}`, Colab용 ZIP 묶기 |
 | `label_tool.py` + `label_tool.html` | 학식 사진 라벨링 (로컬 웹페이지). 음식마다 네모 + 클래스 → `kentech_labels.csv` |
 | `kentech_labels.csv` | 학식 사진 라벨 `file,group,x,y,w,h,menu` (좌표는 0~1 비율, group이 같은 사진은 같은 분할) |
+| `kentech_other_boxes.csv` | 위 라벨에서 빠졌던 음식 박스(같은 열, val·test 전체, 531개). `menu`가 클래스면 라벨 누락, 아니면 클래스 밖 음식 이름(볶음·무침·쌀밥 등, 모르면 기타). τ 재보정(`prior_eval.py --other`)과 검출기·"기타" 클래스 학습용. 식판 사진이 아니라 검출기에서 뺄 사진: 0008 0011 0021 0022 0035 0047 0057 0082 0083 0098 0109 0110 0111 0220 0253 0306 0308 0335 0344 0394 0395 0396 0421 0424 |
 | `test_prepare_dataset.py` | 가짜 이미지로 `prepare_dataset.py` 자체 점검 |
 
 ```bash

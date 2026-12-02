@@ -124,6 +124,8 @@ If a denominator is 0, the metric is shown as N/A. The team reviews the balance 
 
 **Decision (2026-11-30): τ = 0.45.** On 398 cafeteria validation regions, it is the τ with the highest coverage among those with high-confidence prediction precision ≥ 95% (precision 95.7%, coverage 81.4%, review rate 18.6%, review error rate 67.6%). The full table and rationale are in `PLAN.md` "Task 2 결과". It is rechecked after the validation labels of the four new cafeteria-only classes are reviewed.
 
+**Update (2026-12-02): τ = 0.85, or 0.95 when the meal's menu is known.** Out-of-class food boxes that were missing from the labels were added to validation and test, and auto-selecting them counts as wrong; τ was re-picked with the same rule (highest precision when 95% is not reached). On test, out-of-class auto-selection drops from 24.1% to 0.9% and precision (including out-of-class) rises from 83.7% to 99.0%, while coverage falls from 81.8% to 46.6%. Details are in `PLAN.md` "클래스 밖 박스를 넣은 τ".
+
 Measure the same six-region batch on at least two phones with a cached model and a ready session. Report measurements per device, browser and repetition.
 
 | Metric | Start | End | Target |
@@ -203,4 +205,4 @@ Next.js loads the static model from Vercel and ONNX Runtime Web (wasm) runs infe
 | Task 3 | ONNX, versioned label file, browser crop/inference/save integration, per-device measurements |
 | Task 4 | User correction rate measurement; follow-up retraining with consented and reviewed data |
 
-**Open items**: actual counts per class and date for cafeteria data, split and KENTECH representative samples, detailed retention/deletion policy for consented images, and on-device performance. The threshold is fixed at τ = 0.45 (§5).
+**Open items**: actual counts per class and date for cafeteria data, split and KENTECH representative samples, detailed retention/deletion policy for consented images, and on-device performance. The threshold is fixed at τ = 0.85, or 0.95 with the menu (§5).

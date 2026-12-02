@@ -35,11 +35,11 @@ rm -rf $D/kentech && unzip -o menu_cls_kentech.zip -d $D/..
 $P train.py train --data $D --run runs/mnv3_k71 --resume runs/mnv3/stage2.pt --workers 8   # 클래스가 늘었으면 새 행만 새로 시작
 $P train.py test --data $D --ckpt runs/mnv3_k71/best.pt --workers 8
 $P train.py threshold --data $D --ckpt runs/mnv3_k71/best.pt     # 학식 val τ 표 → threshold_table.json
-$P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/menu_cnn.onnx --threshold 0.45
+$P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/menu_cnn.onnx --threshold 0.85
 ```
 
 - 결과는 새 폴더(`runs/mnv3_k71`)에 둔다. `labels.json`이 71개가 된 뒤로 옛 67클래스 체크포인트는 `test`·`export`에서 크기가 맞지 않는다.
-- τ 규칙: `threshold` 표에서 Precision ≥ 95% 중 Coverage가 가장 큰 τ를 고른다 (MODEL_SPEC 5절, 2026-11-30에는 0.45).
+- τ 규칙: Precision ≥ 95% 중 Coverage가 가장 큰 τ를 고른다 (MODEL_SPEC 5절). 2026-11-30에는 클래스 안 칸만 보고 0.45, 2026-12-02부터는 `prior_eval.py --other`로 클래스 밖 박스까지 넣어 0.85(식단표 있으면 0.95).
 - `--balance`: 3단계에서 학식 클래스 역빈도 샘플링 (학식:AI Hub 1:1은 유지). 2026-11-30 비교에서 효과가 없어서 기본은 끈다.
 
 ## 1. 데이터 묶기 (로컬, 한 번)

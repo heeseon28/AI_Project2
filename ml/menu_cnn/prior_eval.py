@@ -6,6 +6,8 @@
 
     ../.venv/bin/python prior_eval.py --photos ../data/kentech_photos/instagram_screenshots/food_only_500
     ../.venv/bin/python prior_eval.py --photos ... --split test --alpha 10 --tta --tau 0.6
+    ../.venv/bin/python prior_eval.py --photos ... --other               # 클래스 밖 박스를 넣고 τ만 다시 고른다 (val)
+    ../.venv/bin/python prior_eval.py --photos ... --other --split test  # val에서 고른 τ로 한 번
 """
 import argparse
 import json
@@ -26,16 +28,19 @@ from train import MEAN, STD, Letterbox  # noqa: E402
 MODELS = HERE.parents[1] / "web" / "public" / "models"
 ALPHAS = [1, 2, 5, 10, 30, math.inf]
 TAUS = np.round(np.arange(0.30, 0.951, 0.05), 2)
+LABELS = HERE.parent / "data" / "kentech_labels.csv"
+OTHER = HERE.parent / "data" / "kentech_other_boxes.csv"  # 라벨에서 빠졌던 박스. 이름이 클래스가 아니면 클래스 밖
+SAME = {"쌀밥": "잡곡밥"}  # 기존 라벨은 학식 밥을 흰밥까지 잡곡밥으로 붙였다
 
 
-def load(photos: Path, split: str, classes: list[str]):
-    """정답 박스를 prepare_dataset.kentech와 같은 floor/ceil 규칙으로 잘라 정규화한 배열, 정답, 식단표 마스크."""
-    labels = read_labels(HERE.parent / "data" / "kentech_labels.csv")
+def load(photos: Path, split: str, classes: list[str], path: Path = LABELS):
+    """정답 박스를 prepare_dataset.kentech와 같은 floor/ceil 규칙으로 잘라 정규화한 배열, 정답(클래스 밖 = -1), 식단표 마스크."""
+    labels = read_labels(path)
     idx = {c: i for i, c in enumerate(classes)}
     lb, mean, std = Letterbox(), np.array(MEAN, np.float32), np.array(STD, np.float32)
     xs, ys, masks = [], [], []
     for it in load_items(photos, classes):
-        regions = [g for g in labels.get(it["file"], []) if g["menu"] in idx]
+        regions = [g for g in labels.get(it["file"], []) if g["menu"] in idx or path != LABELS]
         if date_split(it["group"]) != split or not regions:
             continue
         img = ImageOps.exif_transpose(Image.open(photos / it["file"])).convert("RGB")
@@ -47,7 +52,7 @@ def load(photos: Path, split: str, classes: list[str]):
                    min(W, math.ceil((g["x"] + g["w"]) * W)), min(H, math.ceil((g["y"] + g["h"]) * H)))
             a = (np.asarray(lb(img.crop(box)), np.float32) / 255 - mean) / std
             xs.append(a.transpose(2, 0, 1))
-            ys.append(idx[g["menu"]])
+            ys.append(idx.get(SAME.get(g["menu"], g["menu"]), -1))
             masks.append(menu)
     return np.stack(xs), np.array(ys), np.stack(masks)
 
@@ -77,9 +82,48 @@ def metrics(s: np.ndarray, y: np.ndarray) -> dict:
 
 
 def pick_tau(m: dict, min_precision=0.95) -> float:
-    """HANDOFF의 τ 규칙: Precision ≥ 95% 중 Coverage 최대."""
+    """HANDOFF의 τ 규칙: Precision ≥ 95% 중 Coverage 최대. 95%에 닿는 τ가 없으면 Precision 최대."""
     ok = [(m[f"tau{t:.2f}"][0], t) for t in TAUS if m[f"tau{t:.2f}"][1] >= min_precision]
-    return float(max(ok)[1]) if ok else float(TAUS[-1])
+    return float(max(ok)[1]) if ok else float(max(TAUS, key=lambda t: m[f"tau{t:.2f}"][1]))
+
+
+def ood_metrics(s: np.ndarray, y: np.ndarray) -> dict:
+    """τ별 (클래스 안 자동 선택률, 클래스 밖까지 넣은 정밀도, 클래스 밖 자동 선택률). 클래스 밖은 자동 선택되면 무조건 오답."""
+    p = np.exp(s - s.max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    hit, inside = s.argmax(1) == y, y >= 0
+    out = {"top1": float(hit[inside].mean())}
+    for t in TAUS:
+        auto = p.max(1) >= t
+        out[f"tau{t:.2f}"] = (float(auto[inside].mean()), float(hit[auto].mean()) if auto.any() else 1.0, float(auto[~inside].mean()))
+    return out
+
+
+def other(a, classes: list[str]):
+    """클래스 밖 박스를 오답으로 넣어 τ를 고른다. α·TTA는 배포 설정(labels.json menu_prior) 그대로, 식단표 없을 때는 모델 단독."""
+    prior = json.loads((MODELS / "menu_cnn.labels.json").read_text(encoding="utf-8"))["menu_prior"]
+    parts = [load(a.photos, a.split, classes), load(a.photos, a.split, classes, OTHER)]
+    x, y, menu = (np.concatenate(v) for v in zip(*parts))
+    plain = run(x)
+    lg = (plain + run(x[..., ::-1].copy())) / 2 if prior["tta"] else plain
+    print(f"{a.split}: 클래스 안 {(y >= 0).sum()}칸 (빠졌던 박스 {(parts[1][1] >= 0).sum()}칸 포함), 클래스 밖 {(y < 0).sum()}칸")
+    chosen = HERE / "runs" / "prior_eval_other_val.json"
+    picked = json.loads(chosen.read_text(encoding="utf-8"))["choice"] if a.split == "test" else {}
+    res = {"n_in": int((y >= 0).sum()), "n_out": int((y < 0).sum()), "choice": {}}
+    for key, s in [("plain", plain), ("menu", score(lg, menu, prior["alpha"]))]:
+        m = ood_metrics(s, y)
+        print(f"[{'모델 단독' if key == 'plain' else '식단표 α=' + str(prior['alpha'])}] 클래스 안 top-1 {m['top1']:.1%}")
+        print(f"{'τ':>5} | 클래스 안 자동 | 클래스 밖 자동 | 정밀도")
+        for t in TAUS:
+            c, pr, o = m[f"tau{t:.2f}"]
+            print(f"{t:5.2f} | {c:13.1%} | {o:13.1%} | {pr:6.1%}")
+        tau = picked[key] if picked else pick_tau(m)
+        c, pr, o = m[f"tau{tau:.2f}"]
+        print(f"→ τ={tau}: 클래스 안 자동 {c:.1%}, 클래스 밖 자동 {o:.1%}, 정밀도 {pr:.1%}\n")
+        res[key], res["choice"][key] = m, tau
+    out = HERE / "runs" / f"prior_eval_other_{a.split}.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def main():
@@ -89,8 +133,11 @@ def main():
     ap.add_argument("--alpha", type=float, help="test 전용: val에서 고른 α (inf 가능)")
     ap.add_argument("--tta", action="store_true", help="test 전용: 좌우 반전 평균")
     ap.add_argument("--tau", type=float, help="test 전용: val에서 고른 τ")
+    ap.add_argument("--other", action="store_true", help="클래스 밖 박스(kentech_other_boxes.csv)를 넣고 τ만 고른다")
     a = ap.parse_args()
     classes = json.loads((MODELS / "menu_cnn.labels.json").read_text(encoding="utf-8"))["labels"]
+    if a.other:
+        return other(a, classes)
     x, y, menu = load(a.photos, a.split, classes)
     plain = run(x)
     flip = (plain + run(x[..., ::-1].copy())) / 2

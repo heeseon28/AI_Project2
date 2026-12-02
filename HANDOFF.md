@@ -13,7 +13,7 @@
 | 최종 모델 | MobileNetV3-Large, AI Hub 1·2단계 → 학식 3단계, **71클래스** (기존 67 + 학식 전용 그린샐러드·돈까스·단무지·피클·파스타) |
 | 학식 test (404칸, 53클래스) | **top-1 84.7%, top-3 90.6%**, macro-F1 0.624 (목표 70% / 90%) |
 | AI Hub test (6,695장) | top-1 83.5%, top-3 93.6% |
-| τ (기본 선택 임계값) | **0.45**. 학식 val에서 Precision ≥ 95% 중 Coverage 최대 → Precision 95.7%, Coverage 81.4% |
+| τ (기본 선택 임계값) | **0.85** (식단표 있으면 **0.95**). 2026-12-02 클래스 밖 박스까지 오답으로 넣어 다시 고름(`prior_eval.py --other`, PLAN "클래스 밖 박스를 넣은 τ"). 처음 값 0.45는 클래스 안 칸만 보고 고른 것 |
 | ONNX | 16.4MB, 입력 `image` [N,3,224,224] → 출력 `logits` [N,71]. PyTorch 대비 최대 오차 8.1e-6, PC CPU 6칸 13ms |
 | 비교 | ResNet-18 (학식 test 78.2% / 89.4%), 역빈도 샘플링 `--balance` (val에서 유의한 개선 없음) → 둘 다 미채택 |
 
@@ -44,11 +44,11 @@ export PYTHONIOENCODING=utf-8
 $P train.py train --data $D --run runs/mnv3_k71 --resume runs/mnv3/stage2.pt --workers 8   # 1분 안쪽
 $P train.py test --data $D --ckpt runs/mnv3_k71/best.pt --workers 8
 $P train.py threshold --data $D --ckpt runs/mnv3_k71/best.pt                               # τ 표 → 규칙대로 τ 선택
-$P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/menu_cnn.onnx --threshold 0.45
+$P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/menu_cnn.onnx --threshold 0.85
 ```
 - `--resume`은 체크포인트보다 클래스가 많으면 기존 행을 이어 쓰고 새 행만 새로 시작한다.
 - 모델 선택은 **학식 val**로만 한다(test는 최종 보고용).
-- 다시 내보낸 뒤에는 식단표 설정도 다시 잰다(맥, 사진 필요): `../.venv/bin/python prior_eval.py --photos ../data/kentech_photos/instagram_screenshots/food_only_500` → 고른 α·τ·TTA를 `web/public/models/menu_cnn.labels.json`의 `menu_prior`에 넣는다. `export`는 이 칸을 쓰지 않는다. 빠지면 웹은 식단표 없이 동작한다.
+- 다시 내보낸 뒤에는 식단표 설정도 다시 잰다(맥, 사진 필요): `../.venv/bin/python prior_eval.py --photos ../data/kentech_photos/instagram_screenshots/food_only_500` → 고른 α·τ·TTA를 `web/public/models/menu_cnn.labels.json`의 `menu_prior`에 넣는다. 그다음 `--other`로 클래스 밖 박스를 넣어 두 τ(`threshold`, `menu_prior.threshold`)를 다시 고른다. `export`는 이 칸을 쓰지 않는다. 빠지면 웹은 식단표 없이 동작한다.
 
 ## 5. 다음 할 일 (우선순위)
 1. **새 4클래스 val·test 라벨 사람 검수** → 바뀌면 §4로 재학습하고 `PLAN.md` 숫자를 갱신한다.
