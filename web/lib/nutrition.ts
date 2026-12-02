@@ -17,7 +17,12 @@ export const NUTRIENT_UNIT: Record<keyof Nutrients, string> = {
 };
 
 export const ZERO: Nutrients = { kcal: 0, carb: 0, protein: 0, fat: 0, sodium: 0 };
-const SODIUM_LIMIT = 2000; // mg/일, 목표가 아니라 상한
+const SODIUM_LIMIT = 2300; // mg/일 CDRR(PRD §3.1), 목표가 아니라 넘지 않을 선
+// PRD §3.1: 2025 KDRI 19~29세 저활동 EER, 탄수 60%·지방 25%. 성별을 안 고르면 여성 기준(낮은 쪽)
+const DEFAULT = {
+  male: { kcal: 2600, carb: (2600 * 0.6) / 4, protein: 65, fat: (2600 * 0.25) / 9, sodium: SODIUM_LIMIT },
+  female: { kcal: 2000, carb: (2000 * 0.6) / 4, protein: 55, fat: (2000 * 0.25) / 9, sodium: SODIUM_LIMIT },
+};
 const MAX_DEFICIT = 500; // kcal/일, PRD 안전장치
 const LOW_BODY_FAT = { male: 10, female: 18 };
 
@@ -41,9 +46,9 @@ export type Targets = { daily: Nutrients; bmr: number | null; note: string | nul
 export function computeTargets(p: Pick<Profile, "sex" | "weight_kg" | "body_fat_pct" | "activity_level" | "goal_mode">): Targets {
   if (!p.weight_kg || p.body_fat_pct == null) {
     return {
-      daily: { kcal: 2200, carb: 300, protein: 65, fat: 60, sodium: SODIUM_LIMIT },
+      daily: DEFAULT[p.sex ?? "female"],
       bmr: null,
-      note: "프로필에 체중과 체지방률을 넣으면 개인 목표치로 바뀌어요.",
+      note: p.sex ? null : "내 정보에서 기본 기준(성인 남성·여성)을 고르면 목표치가 맞춰져요.",
     };
   }
 

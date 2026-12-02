@@ -8,6 +8,12 @@ import type { Menu } from "@/lib/types";
 const base = { sex: "male" as const, weight_kg: 70, body_fat_pct: 20, activity_level: 1.2 };
 
 describe("computeTargets", () => {
+  it("uses the PRD 3.1 KDRI defaults by sex without body composition", () => {
+    const none = { ...base, weight_kg: null, body_fat_pct: null, goal_mode: "maintain" as const };
+    expect(computeTargets({ ...none, sex: "male" }).daily).toMatchObject({ kcal: 2600, carb: 390, protein: 65, sodium: 2300 });
+    expect(computeTargets({ ...none, sex: "female" }).daily).toMatchObject({ kcal: 2000, carb: 300, protein: 55, sodium: 2300 });
+    expect(computeTargets({ ...none, sex: "female" }).daily.fat).toBeCloseTo(55.6, 1);
+  });
   it("Katch-McArdle BMR", () => {
     expect(computeTargets({ ...base, goal_mode: "maintain" }).bmr).toBeCloseTo(370 + 21.6 * 56);
   });

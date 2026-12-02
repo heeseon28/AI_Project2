@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ChangeEvent, type PointerEvent } from "react";
 import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
 import { cropRegion, moveRegion, regionFromPoints, resizeRegion, type Region } from "@/lib/tray";
@@ -17,13 +17,24 @@ const AI_BADGE: Record<AiState, [string, string]> = {
   idle: ["AI 인식", "bg-gray-100 text-gray-700"],
   loading: ["AI 모델 불러오는 중", "bg-gray-100 text-gray-700"],
   ready: ["AI 인식 · 브라우저에서 실행", "bg-emerald-100 text-emerald-900"],
-  failed: ["AI 모델 불러오기 실패 · 직접 선택", "bg-amber-100 text-amber-900"],
+  failed: ["AI 모델 불러오기 실패 · 목록에서 고르기", "bg-amber-100 text-amber-900"],
+};
+// 칸 상태. 사진 속 네모와 목록 번호를 같은 색으로 칠하고, 목록에는 글자로도 적는다 (색만으로 구분하지 않게)
+type Tone = "wait" | "check" | "ok";
+const TONE: Record<Tone, { box: string; badge: string; text: string }> = {
+  wait: { box: "border-dashed border-white bg-black/10", badge: "bg-white text-gray-900 ring-1 ring-gray-300", text: "text-gray-500" },
+  check: { box: "border-amber-400 bg-amber-400/15", badge: "bg-amber-400 text-gray-900", text: "text-amber-800" },
+  ok: { box: "border-emerald-500 bg-emerald-500/10", badge: "bg-emerald-600 text-white", text: "text-emerald-700" },
 };
 type Drag =
   | { mode: "draw"; ax: number; ay: number }
   | { mode: "move" | "resize"; id: number; ax: number; ay: number; orig: Region };
 
 const MIN_DRAG = 0.02; // 이보다 짧게 끌면 탭으로 보고 영역을 만들지 않는다
+const MIN_BOX = 0.05; // 한쪽이 이보다 좁으면 스크롤하려던 손짓으로 보고 영역을 만들지 않는다
+const MAX_REGIONS = 12; // saveMeal이 받는 최대 칸 수
+const CHIP = "min-h-11 rounded-full border px-3 text-sm";
+const FILE_BUTTON = "cursor-pointer rounded-xl focus-within:ring-2 focus-within:ring-emerald-500 focus-within:ring-offset-2";
 
 export function LogForm({
   menus,
@@ -43,14 +54,18 @@ export function LogForm({
   const extras = menuExtras[meal] ?? []; // 오늘 식단표 중 모델 클래스가 없는 메뉴 → 확인 필요 칸의 추가 칩
   const [searchFor, setSearchFor] = useState<number | null>(null); // 음식 검색창을 연 영역
   const [photo, setPhoto] = useState<{ url: string; aspect: number } | null>(null);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
   const [regions, setRegions] = useState<Region[]>([]);
+  const [removed, setRemoved] = useState<{ r: Region; pick: Pick; at: number } | null>(null); // 되돌리기용 마지막으로 지운 칸
   const [draft, setDraft] = useState<Region | null>(null);
   const [dragging, setDragging] = useState(false);
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [picks, setPicks] = useState<Record<number, Pick>>({});
-  const [preds, setPreds] = useState<Record<number, Prediction>>({});
+  // r: 이 예측을 낸 영역 객체. 영역을 옮기면 새 객체가 되므로 r이 다르면 "다시 인식 중"이다
+  const [preds, setPreds] = useState<Record<number, { r: Region; pred: Prediction }>>({});
   const [ai, setAi] = useState<AiState>("idle");
   const [status, setStatus] = useState<string | null>(null);
+  const [tried, setTried] = useState(false); // 저장을 눌렀는데 안 고른 칸이 있었다
   const [saving, startSaving] = useTransition();
   const bitmap = useRef<ImageBitmap | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -69,20 +84,22 @@ export function LogForm({
   // 클래스 → 메뉴 (menus.model_class_id). 연결된 메뉴가 없는 클래스는 후보로 보여 주기만 한다
   const byClass = useMemo(() => new Map(menus.filter((m) => m.model_class_id != null).map((m) => [m.model_class_id!, m.id])), [menus]);
 
-  // 끌기가 끝났을 때만 잘라서 미리보기를 만들고 CNN을 돌린다 (끄는 동안 매 프레임 자르면 느리다)
+  // 끌기가 끝났을 때, 새로 그렸거나 옮긴 칸만 잘라서 미리보기를 만들고 CNN을 돌린다 (느린 폰에서 칸 하나 옮길 때마다 전부 다시 돌리지 않게)
   useEffect(() => {
     const image = bitmap.current;
     if (dragging || !image) return;
-    const crops = regions.map((r) => cropRegion(image, r));
-    setThumbs(Object.fromEntries(regions.map((r, i) => [r.id, crops[i].toDataURL("image/jpeg", 0.8)])));
+    const todo = regions.filter((r) => preds[r.id]?.r !== r);
+    if (!todo.length) return;
+    const crops = todo.map((r) => cropRegion(image, r));
+    setThumbs((t) => ({ ...t, ...Object.fromEntries(todo.map((r, i) => [r.id, crops[i].toDataURL("image/jpeg", 0.8)])) }));
     let stale = false; // 결과가 오기 전에 영역이 또 바뀌면 옛 결과는 버린다
     predict(crops, todayClasses)
       .then((res) => {
         if (stale || !res) return;
-        setPreds(Object.fromEntries(regions.map((r, i) => [r.id, res.predictions[i]])));
+        setPreds((p) => ({ ...p, ...Object.fromEntries(todo.map((r, i) => [r.id, { r, pred: res.predictions[i] }])) }));
         setPicks((p) => {
           const next = { ...p };
-          regions.forEach((r, i) => {
+          todo.forEach((r, i) => {
             const cur = next[r.id];
             if (!cur || cur.food || (cur.menuId != null && !cur.auto)) return; // 사용자가 고른 건 건드리지 않는다
             const pr = res.predictions[i];
@@ -99,7 +116,7 @@ export function LogForm({
     return () => {
       stale = true;
     };
-  }, [regions, dragging, byClass, todayClasses]);
+  }, [regions, preds, dragging, byClass, todayClasses]);
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
@@ -111,15 +128,27 @@ export function LogForm({
       setRegions([]);
       setPicks({});
       setPreds({});
+      setRemoved(null);
+      setSearchFor(null);
+      setTried(false);
       setStatus(null);
+      setPhotoMsg(null);
       if (ai === "idle") {
         setAi("loading");
         loadCnn().then((m) => setAi(m ? "ready" : "failed"));
       }
     } catch {
-      setStatus("사진을 열 수 없어요. JPEG나 PNG 사진을 골라 주세요.");
+      setPhotoMsg("이 사진은 열 수 없어요(HEIC 등). JPEG나 PNG 사진으로 골라 주세요.");
     }
   }
+  const onPhotoInput = (e: ChangeEvent<HTMLInputElement>) => {
+    onPhoto(e.target.files?.[0]);
+    e.target.value = ""; // 같은 사진을 다시 골라도 onChange가 오게
+  };
+  // capture: 휴대폰에서 바로 카메라를 연다. 없으면 앨범·파일 선택
+  const photoInput = (capture: boolean) => (
+    <input type="file" accept="image/*" capture={capture ? "environment" : undefined} className="sr-only" onChange={onPhotoInput} />
+  );
 
   const point = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -127,19 +156,23 @@ export function LogForm({
   };
 
   function onDown(e: PointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary) return; // 두 번째 손가락은 무시한다
+    const el = e.target as HTMLElement;
+    if (el.closest("button")) return;
     const [x, y] = point(e);
-    const target = (e.target as HTMLElement).closest<HTMLElement>("[data-region]");
-    const handle = (e.target as HTMLElement).closest("[data-handle]");
-    if ((e.target as HTMLElement).closest("button")) return;
+    const target = el.closest<HTMLElement>("[data-region]");
     const r = target && regions.find((g) => g.id === Number(target.dataset.region));
-    drag.current = r ? { mode: handle ? "resize" : "move", id: r.id, ax: x, ay: y, orig: r } : { mode: "draw", ax: x, ay: y };
+    drag.current = r
+      ? { mode: el.closest("[data-handle]") ? "resize" : "move", id: r.id, ax: x, ay: y, orig: r }
+      : { mode: "draw", ax: x, ay: y };
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
+    setPhotoMsg(null);
   }
 
   function onMove(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
-    if (!d) return;
+    if (!d || !e.isPrimary) return;
     const [x, y] = point(e);
     if (d.mode === "draw") setDraft(regionFromPoints(0, d.ax, d.ay, x, y));
     else {
@@ -148,29 +181,50 @@ export function LogForm({
     }
   }
 
-  function onUp(e: PointerEvent<HTMLDivElement>) {
-    const d = drag.current;
+  function endDrag() {
     drag.current = null;
     setDraft(null);
     setDragging(false);
-    if (d?.mode !== "draw") return;
+  }
+
+  function onUp(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || !e.isPrimary) return;
+    endDrag();
+    if (d.mode !== "draw") return;
     const [x, y] = point(e);
-    if (Math.abs(x - d.ax) < MIN_DRAG && Math.abs(y - d.ay) < MIN_DRAG) return;
+    const dx = Math.abs(x - d.ax);
+    const dy = Math.abs(y - d.ay);
+    if (Math.max(dx, dy) < MIN_DRAG) return;
+    if (Math.min(dx, dy) < MIN_BOX) return setPhotoMsg("네모는 대각선으로 끌어서 그려요. 스크롤은 사진 밖에서 해요.");
     addRegion(regionFromPoints(nextId.current++, d.ax, d.ay, x, y));
   }
 
   function addRegion(r: Region) {
+    if (regions.length >= MAX_REGIONS) return setPhotoMsg(`칸은 ${MAX_REGIONS}개까지 그릴 수 있어요.`);
     setRegions((rs) => [...rs, r]);
     setPicks((p) => ({ ...p, [r.id]: { menuId: null, portion: 1 } }));
+    setRemoved(null);
+    setTried(false);
   }
 
   function removeRegion(id: number) {
+    const at = regions.findIndex((r) => r.id === id);
+    setRemoved({ r: regions[at], pick: picks[id], at });
     setRegions((rs) => rs.filter((r) => r.id !== id));
     setPicks((p) => {
       const next = { ...p };
       delete next[id];
       return next;
     });
+    if (searchFor === id) setSearchFor(null);
+  }
+
+  function undoRemove() {
+    if (!removed) return;
+    setRegions((rs) => [...rs.slice(0, removed.at), removed.r, ...rs.slice(removed.at)]);
+    setPicks((p) => ({ ...p, [removed.r.id]: removed.pick }));
+    setRemoved(null);
   }
 
   const update = (id: number, patch: Partial<Pick>) => setPicks((p) => ({ ...p, [id]: { ...p[id], ...patch } }));
@@ -180,6 +234,7 @@ export function LogForm({
     setSearchFor(null);
   };
   const byId = new Map(menus.map((m) => [m.id, m]));
+  const nutrientsOf = (p: Pick | undefined): Nutrients | undefined => p?.food ?? (p?.menuId != null ? byId.get(p.menuId) : undefined);
   const chosen = regions.flatMap((r): { menu: Nutrients; portion: number; item: Parameters<typeof saveMeal>[0]["items"][number] }[] => {
     const p = picks[r.id];
     if (p?.food) return [{ menu: p.food, portion: p.portion, item: { food_code: p.food.code, portion: p.portion } }];
@@ -187,11 +242,22 @@ export function LogForm({
     return m ? [{ menu: m, portion: p.portion, item: { menu_id: m.id, portion: p.portion } }] : [];
   });
   const total = sumItems(chosen);
+  const open = regions.filter((r) => !nutrientsOf(picks[r.id])); // 아직 메뉴를 안 고른 칸
+  const pending = (r: Region) => ai !== "failed" && preds[r.id]?.r !== r;
+  const toneOf = (r: Region): Tone => (nutrientsOf(picks[r.id]) ? "ok" : pending(r) ? "wait" : "check");
+  const nums = (rs: Region[]) => rs.map((r) => regions.indexOf(r) + 1).join("·");
 
   function onSave() {
+    // 확인 필요 칸을 말없이 빼고 저장하지 않는다 (PRD F3): 첫 칸으로 데려간다
+    if (open.length) {
+      setTried(true);
+      document.getElementById(`menu-${open[0].id}`)?.focus();
+      return;
+    }
+    setStatus(null);
     startSaving(async () => {
       const err = await saveMeal({ meal, items: chosen.map((c) => c.item) });
-      if (err) setStatus(err);
+      if (err) setStatus(`저장하지 못했어요. ${err}`);
     });
   }
 
@@ -199,13 +265,26 @@ export function LogForm({
 
   return (
     <div className="space-y-4">
+      {!loggedIn && !photo && (
+        <div className="flex items-center gap-3 rounded-2xl border p-4 text-sm">
+          <p className="flex-1">저장하려면 사진을 찍기 전에 로그인해 주세요. 로그인 없이도 인식은 해 볼 수 있어요.</p>
+          <Link href="/login?next=/log/new" className="flex min-h-11 shrink-0 items-center rounded-xl bg-black px-4 text-white">
+            로그인
+          </Link>
+        </div>
+      )}
+
       <div className="flex gap-2" role="group" aria-label="끼니">
         {(Object.keys(MEAL_LABEL) as Meal[]).map((m) => (
           <button
             key={m}
-            onClick={() => setMeal(m)}
+            type="button"
+            onClick={() => {
+              setMeal(m);
+              setPreds({}); // 식단표 가산점이 바뀌므로 다시 인식한다
+            }}
             aria-pressed={m === meal}
-            className={`rounded-full border px-3 py-1 text-sm ${m === meal ? "bg-black text-white" : ""}`}
+            className={`min-h-11 rounded-full border px-4 text-sm ${m === meal ? "bg-black text-white" : ""}`}
           >
             {MEAL_LABEL[m]}
           </button>
@@ -214,132 +293,175 @@ export function LogForm({
 
       {/* 1. 입력: 사진 + 사용자가 그린 음식 영역 */}
       {photo ? (
-        <div
-          className="relative touch-none select-none overflow-hidden rounded-xl border"
-          style={{ aspectRatio: photo.aspect }}
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element -- 로컬 blob 미리보기라 next/image가 필요 없다 */}
-          <img src={photo.url} alt="선택한 식판 사진" draggable={false} className="pointer-events-none block h-full w-full" />
-          {regions.map((r, i) => (
-            <div
-              key={r.id}
-              data-region={r.id}
-              className="absolute cursor-move border-2 border-emerald-500 bg-emerald-500/10"
-              style={box(r)}
-            >
-              <span className="absolute left-0 top-0 bg-emerald-500 px-1 text-[11px] text-white">{i + 1}</span>
-              <button
-                type="button"
-                onClick={() => removeRegion(r.id)}
-                aria-label={`영역 ${i + 1} 지우기`}
-                className="absolute right-0 top-0 h-6 w-6 bg-white/90 text-sm leading-6 text-gray-700"
-              >
-                ×
-              </button>
-              <span
-                data-handle
-                aria-hidden
-                className="absolute -bottom-1.5 -right-1.5 h-5 w-5 cursor-nwse-resize rounded-full border-2 border-white bg-emerald-500"
-              />
-            </div>
-          ))}
-          {draft && <div className="absolute border-2 border-dashed border-emerald-600" style={box(draft)} />}
-        </div>
-      ) : (
-        <label className="block cursor-pointer rounded-xl border-2 border-dashed text-center text-sm">
-          <span className="block aspect-[4/3] w-full content-center">식판 사진 찍기 / 고르기</span>
-          <input type="file" accept="image/*" className="sr-only" onChange={(e) => onPhoto(e.target.files?.[0])} />
-        </label>
-      )}
-      {photo && (
-        <div className="flex gap-2 text-sm">
-          <button
-            type="button"
-            onClick={() => addRegion({ id: nextId.current++, x: 0.35, y: 0.35, w: 0.3, h: 0.3 })}
-            className="rounded-lg border px-3 py-1"
+        <>
+          {/* 세로 사진이 화면을 다 덮으면 사진 밖에서 스크롤할 곳이 없어서 높이를 60svh로 묶는다 (비율 유지) */}
+          <div
+            className="relative mx-auto w-full touch-none select-none overflow-hidden rounded-xl border"
+            style={{ aspectRatio: photo.aspect, maxWidth: `calc(60svh * ${photo.aspect})` }}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={endDrag}
           >
-            영역 추가
-          </button>
-          <label className="cursor-pointer rounded-lg border px-3 py-1">
-            다른 사진
-            <input type="file" accept="image/*" className="sr-only" onChange={(e) => onPhoto(e.target.files?.[0])} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- 로컬 blob 미리보기라 next/image가 필요 없다 */}
+            <img src={photo.url} alt="선택한 식판 사진" draggable={false} className="pointer-events-none block h-full w-full" />
+            {regions.map((r, i) => {
+              const t = TONE[toneOf(r)];
+              return (
+                <div key={r.id} data-region={r.id} className={`absolute cursor-move border-2 ${t.box}`} style={box(r)}>
+                  <span className={`absolute left-0 top-0 h-6 min-w-6 px-1 text-center text-xs font-semibold leading-6 ${t.badge}`}>{i + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeRegion(r.id)}
+                    aria-label={`${i + 1}번 칸 지우기`}
+                    className="absolute right-0 top-0 h-8 w-8 bg-white/90 text-lg leading-8 text-gray-700"
+                  >
+                    ×
+                  </button>
+                  {/* 보이는 점은 작게, 잡는 곳은 44px */}
+                  <span data-handle aria-hidden className="absolute -bottom-5 -right-5 flex h-11 w-11 cursor-nwse-resize items-center justify-center">
+                    <span className={`h-5 w-5 rounded-full border-2 border-white ${t.badge}`} />
+                  </span>
+                </div>
+              );
+            })}
+            {draft && <div className="absolute border-2 border-dashed border-emerald-600" style={box(draft)} />}
+            {!regions.length && !draft && (
+              <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-xl bg-black/60 p-3 text-center text-sm text-white">
+                음식마다 손가락으로 끌어서
+                <br />
+                네모 칸을 그려 주세요
+              </p>
+            )}
+          </div>
+          <div className="flex gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                const k = 0.2 + (regions.length % 4) * 0.1; // 겹쳐서 안 보이지 않게 조금씩 비켜 놓는다
+                addRegion({ id: nextId.current++, x: k, y: k, w: 0.3, h: 0.3 });
+              }}
+              disabled={regions.length >= MAX_REGIONS}
+              className="min-h-11 flex-1 rounded-xl border px-2 disabled:opacity-40"
+            >
+              칸 추가
+            </button>
+            <label className={`${FILE_BUTTON} flex min-h-11 flex-1 items-center justify-center border px-2`}>
+              다시 찍기
+              {photoInput(true)}
+            </label>
+            <label className={`${FILE_BUTTON} flex min-h-11 flex-1 items-center justify-center border px-2`}>
+              앨범에서
+              {photoInput(false)}
+            </label>
+          </div>
+          <p className="text-xs text-gray-500">네모 안을 끌면 옮기고, 오른쪽 아래 점을 끌면 크기가 바뀌어요. 사진은 서버로 보내지 않아요.</p>
+        </>
+      ) : (
+        <div className="space-y-2 rounded-2xl border-2 border-dashed p-4 text-center">
+          <p className="text-sm text-gray-500">식판 전체가 보이게 위에서 찍어 주세요. 사진은 서버로 보내지 않아요.</p>
+          <label className={`${FILE_BUTTON} block bg-black p-3 text-white`}>
+            카메라로 찍기
+            {photoInput(true)}
+          </label>
+          <label className={`${FILE_BUTTON} block border p-3`}>
+            앨범에서 고르기
+            {photoInput(false)}
           </label>
         </div>
       )}
-      <p className="text-xs text-gray-500">
-        사진 위를 끌어서 음식 하나마다 네모를 그려 주세요. 네모를 끌면 이동, 오른쪽 아래 점을 끌면 크기 조절, ×는 삭제예요. 사진은 서버로
-        보내지 않아요.
-      </p>
+      {photoMsg && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          {photoMsg}
+        </p>
+      )}
+      {removed && (
+        <div role="status" className="flex items-center justify-between rounded-xl bg-gray-100 pl-3 text-sm">
+          {removed.at + 1}번 칸을 지웠어요.
+          <button type="button" onClick={undoRemove} className="min-h-11 px-3 font-semibold underline">
+            되돌리기
+          </button>
+        </div>
+      )}
 
       {/* 2. AI 결과 영역 */}
-      <section className="space-y-2 rounded-2xl border p-4" aria-live="polite">
-        <div className="flex items-center justify-between">
+      <section className="space-y-3 rounded-2xl border p-4">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">인식 결과</h2>
-          <span className={`rounded px-2 py-0.5 text-xs ${AI_BADGE[ai][1]}`}>{AI_BADGE[ai][0]}</span>
+          <span role="status" className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${AI_BADGE[ai][1]}`}>
+            {ai === "loading" && <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />}
+            {AI_BADGE[ai][0]}
+          </span>
         </div>
         <p className="text-xs text-gray-500">
           {ai === "failed"
-            ? "AI 모델을 불러오지 못했어요. 잘린 이미지를 보고 직접 골라 주세요."
-            : "영역마다 메뉴 후보 3개와 모델 예측 확률을 보여 드려요. 확률이 낮으면 '확인 필요'로 표시돼요. 후보를 누르거나 목록에서 직접 고를 수 있어요."}
-          {" 목록에 없는 음식은 '기타 · 직접 입력'으로 찾아요."}
-          {ai !== "failed" && todayClasses?.length ? ` 오늘 ${MEAL_LABEL[meal]} 식단표 메뉴에 가산점을 줘요.` : ""}
+            ? "AI 모델을 불러오지 못했어요. 칸마다 메뉴를 직접 골라 주세요."
+            : ai === "loading"
+              ? "AI 모델을 받는 중이에요. 처음 한 번은 조금 걸려요. 그동안 칸을 그리거나 메뉴를 직접 골라도 돼요."
+              : "칸마다 AI 후보 3개와 모델 예측 확률을 보여 줘요. 확률이 낮으면 '확인 필요'로 표시돼요."}
+          {ai !== "failed" && todayClasses?.length ? ` 오늘 ${MEAL_LABEL[meal]} 식단표 메뉴를 더 높게 봐요.` : ""}
         </p>
         {!regions.length && (
-          <p className="text-sm text-gray-400">{photo ? "음식 영역을 그리면 잘라서 보여 드려요." : "사진을 고르면 시작할 수 있어요."}</p>
+          <p className="text-sm text-gray-500">{photo ? "사진 위에 칸을 그리면 여기에 메뉴 후보가 나와요." : "사진을 찍으면 시작해요."}</p>
         )}
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {regions.map((r, i) => {
             const p = picks[r.id] ?? { menuId: null, portion: 1 };
-            const pred = preds[r.id];
+            const tone = toneOf(r);
+            const waiting = pending(r);
+            const pred = waiting ? undefined : preds[r.id]?.pred;
+            const n = nutrientsOf(p);
+            const label =
+              tone === "ok"
+                ? p.auto
+                  ? "AI가 골랐어요"
+                  : "선택함"
+                : tone === "wait"
+                  ? "AI가 보는 중…"
+                  : ai === "failed"
+                    ? "메뉴를 골라 주세요"
+                    : "확인 필요";
             return (
-              <li key={r.id} className="space-y-1">
+              <li key={r.id} className="space-y-2 border-t pt-3 first:border-t-0 first:pt-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-4 text-center text-xs text-gray-500">{i + 1}</span>
+                  <span className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 text-xs font-semibold ${TONE[tone].badge}`}>
+                    {i + 1}
+                  </span>
                   {thumbs[r.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element -- 캔버스 crop 미리보기 (모델 입력과 같은 224×224)
-                    <img src={thumbs[r.id]} alt={`영역 ${i + 1}`} className="h-12 w-12 rounded" />
+                    <img src={thumbs[r.id]} alt={`${i + 1}번 칸 사진`} className="h-14 w-14 shrink-0 rounded" />
                   ) : (
-                    <span className="h-12 w-12 rounded bg-gray-100" />
+                    <span className="h-14 w-14 shrink-0 animate-pulse rounded bg-gray-100" />
                   )}
-                  <select
-                    value={p.food ? "food" : (p.menuId ?? "")}
-                    onChange={(e) =>
-                      e.target.value === "food" ? setSearchFor(r.id) : pickMenu(r.id, e.target.value ? Number(e.target.value) : null)
-                    }
-                    className="min-w-0 flex-1 rounded border p-1 text-sm"
-                    aria-label={`영역 ${i + 1} 메뉴`}
-                  >
-                    <option value="">{menus.length ? "메뉴 선택" : "메뉴 데이터 준비 중"}</option>
-                    {menus.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                    <option value="food">{p.food ? `${p.food.name.replaceAll("_", " ")} (직접 입력)` : "기타 · 직접 입력…"}</option>
-                  </select>
-                  <select
-                    value={p.portion}
-                    onChange={(e) => update(r.id, { portion: Number(e.target.value) })}
-                    className="rounded border p-1 text-sm"
-                    aria-label={`영역 ${i + 1} 양`}
-                  >
-                    {PORTIONS.map((v) => (
-                      <option key={v} value={v}>
-                        {v}인분
-                      </option>
-                    ))}
-                  </select>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className={`text-xs font-medium ${TONE[tone].text}`}>{label}</p>
+                    <select
+                      id={`menu-${r.id}`}
+                      value={p.food ? "food" : (p.menuId ?? "")}
+                      onChange={(e) =>
+                        e.target.value === "food" ? setSearchFor(r.id) : pickMenu(r.id, e.target.value ? Number(e.target.value) : null)
+                      }
+                      // text-base: 16px보다 작으면 iOS가 포커스할 때 화면을 확대한다
+                      className="min-h-11 w-full rounded-lg border bg-white px-2 text-base"
+                      aria-label={`${i + 1}번 칸 메뉴`}
+                    >
+                      <option value="">{menus.length ? "메뉴 선택" : "메뉴 데이터 준비 중"}</option>
+                      {menus.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                      <option value="food">{p.food ? `${p.food.name.replaceAll("_", " ")} (직접 입력)` : "기타 · 직접 입력…"}</option>
+                    </select>
+                  </div>
                 </div>
-                {pred && (
-                  <div className="flex flex-wrap items-center gap-1 pl-20 text-xs" aria-label={`영역 ${i + 1} AI 후보`}>
-                    {!pred.confident && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">확인 필요</span>}
-                    {pred.top3.map((c) => {
+                <div className="space-y-1">
+                  {pred && <p className="text-xs text-gray-500">AI 후보 · 모델 예측 확률</p>}
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${i + 1}번 칸 후보`}>
+                    {pred?.top3.map((c) => {
                       const menuId = byClass.get(c.classId);
                       const on = menuId != null && p.menuId === menuId;
+                      const pct = Math.round(c.prob * 100);
                       return (
                         <button
                           key={c.classId}
@@ -347,67 +469,125 @@ export function LogForm({
                           disabled={menuId == null}
                           onClick={() => pickMenu(r.id, menuId!)}
                           aria-pressed={on}
-                          className={`rounded-full border px-2 py-0.5 ${on ? "bg-black text-white" : ""} disabled:cursor-default`}
+                          aria-label={`${c.name}, 모델 예측 확률 ${pct}%${menuId == null ? ", 메뉴 목록에 없음" : ""}`}
+                          className={`${CHIP} ${on ? "bg-black text-white" : ""} disabled:opacity-40`}
                         >
-                          {c.name} {Math.round(c.prob * 100)}%
+                          {c.name} {pct}%
                         </button>
                       );
                     })}
-                    {/* 확신이 낮으면 모델이 모르는 음식일 수 있다: 오늘 식단표의 클래스 없는 메뉴와 직접 입력을 같이 보여 준다 */}
-                    {!pred.confident &&
+                    {/* 확신이 낮으면 모델이 모르는 음식일 수 있다: 오늘 식단표의 클래스 없는 메뉴를 같이 보여 준다 */}
+                    {pred &&
+                      !pred.confident &&
                       extras.map((m) => (
                         <button
                           key={`menu-${m.id}`}
                           type="button"
                           onClick={() => pickMenu(r.id, m.id)}
                           aria-pressed={p.menuId === m.id}
-                          className={`rounded-full border border-dashed px-2 py-0.5 ${p.menuId === m.id ? "bg-black text-white" : ""}`}
+                          aria-label={`${m.name}, 오늘 식단표`}
+                          className={`${CHIP} border-dashed ${p.menuId === m.id ? "bg-black text-white" : ""}`}
                         >
-                          {m.name}
+                          {m.name} <span className="text-xs opacity-60">식단표</span>
                         </button>
                       ))}
-                    {!pred.confident && (
-                      <button type="button" onClick={() => setSearchFor(r.id)} className="rounded-full border border-dashed px-2 py-0.5">
-                        기타 · 직접 입력
-                      </button>
-                    )}
-                  </div>
-                )}
-                {p.food && searchFor !== r.id && (
-                  <p className="pl-20 text-xs text-gray-600">
-                    직접 입력: {p.food.name.replaceAll("_", " ")} · 1인분 {p.food.serving} · {Math.round(p.food.kcal)}kcal{" "}
-                    <button type="button" onClick={() => setSearchFor(r.id)} className="underline">
-                      바꾸기
+                    {/* 확신이 높아도 틀릴 수 있어서(모델이 모르는 음식) 직접 입력은 늘 보인다 */}
+                    <button type="button" onClick={() => setSearchFor(r.id)} className={`${CHIP} border-dashed`}>
+                      기타 · 직접 입력
                     </button>
+                  </div>
+                </div>
+                {p.food && searchFor !== r.id && (
+                  <p className="text-xs text-gray-600">
+                    직접 입력: {p.food.name.replaceAll("_", " ")} · 1인분 {p.food.serving}
                   </p>
                 )}
                 {searchFor === r.id && (
-                  <div className="pl-20">
-                    <FoodSearch label={`영역 ${i + 1} 음식 검색`} onPick={(f) => pickFood(r.id, f)} onClose={() => setSearchFor(null)} />
-                  </div>
+                  <FoodSearch label={`${i + 1}번 칸 음식 검색`} onPick={(f) => pickFood(r.id, f)} onClose={() => setSearchFor(null)} />
                 )}
+                <div className="flex items-center gap-2">
+                  <div role="group" aria-label={`${i + 1}번 칸 양`} className="flex divide-x overflow-hidden rounded-lg border">
+                    {PORTIONS.map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => update(r.id, { portion: v })}
+                        aria-pressed={p.portion === v}
+                        aria-label={`${v}인분`}
+                        className={`min-h-11 min-w-11 px-2 text-sm ${p.portion === v ? "bg-black text-white" : ""}`}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-sm text-gray-500">
+                    인분{n ? ` · ${Math.round(n.kcal * p.portion)}kcal` : ""}
+                  </span>
+                  <button type="button" onClick={() => removeRegion(r.id)} className="ml-auto min-h-11 px-2 text-sm text-gray-500 underline">
+                    칸 지우기
+                  </button>
+                </div>
               </li>
             );
           })}
         </ul>
         {chosen.length > 0 && (
-          <p className="text-sm">
-            {NUTRIENT_KEYS.map((k) => `${NUTRIENT_LABEL[k]} ${Math.round(total[k])}${NUTRIENT_UNIT[k]}`).join(" · ")}
-            <span className="ml-1 text-xs text-gray-400">(추정치)</span>
-          </p>
+          <div className="space-y-1 border-t pt-3">
+            <p className="text-sm font-semibold">
+              합계{" "}
+              <span className="text-xs font-normal text-gray-500">
+                추정치{chosen.length < regions.length ? ` · ${regions.length}칸 중 고른 ${chosen.length}칸` : ""}
+              </span>
+            </p>
+            <dl className="grid grid-cols-5 gap-1 text-center">
+              {NUTRIENT_KEYS.map((k) => (
+                <div key={k}>
+                  <dt className="text-[11px] text-gray-500">{NUTRIENT_LABEL[k]}</dt>
+                  <dd className="text-sm font-semibold">
+                    {Math.round(total[k])}
+                    <span className="text-[11px] font-normal">{NUTRIENT_UNIT[k]}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
       </section>
 
-      {status && <p className="text-sm text-gray-600">{status}</p>}
+      {tried && open.length > 0 && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          {nums(open)}번 칸 메뉴를 아직 안 골랐어요. 고르거나 지워 주세요.
+        </p>
+      )}
+      {status && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          {status}
+        </p>
+      )}
 
       {loggedIn ? (
-        <button onClick={onSave} disabled={saving || !chosen.length} className="w-full rounded-xl bg-black p-3 text-white disabled:opacity-40">
-          {saving ? "저장 중…" : "기록 저장"}
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={saving || !regions.length}
+          className="w-full rounded-xl bg-black p-3 text-center text-white disabled:opacity-40"
+        >
+          {saving ? "저장 중…" : regions.length ? `${regions.length}칸 기록 저장` : "칸을 그리면 저장할 수 있어요"}
         </button>
       ) : (
-        <Link href="/login" className="block rounded-xl border p-3 text-center text-sm">
-          로그인하면 기록을 저장하고 주간 분석을 볼 수 있어요
-        </Link>
+        <div className="space-y-1">
+          <Link
+            href="/login?next=/log/new"
+            // 같은 탭으로 가면 사진과 칸이 사라진다. 새 탭 열기는 막지 않는다
+            onNavigate={(e) => {
+              if (regions.length && !confirm("로그인 화면으로 가면 지금 사진과 칸이 사라져요. 갈까요?")) e.preventDefault();
+            }}
+            className="block rounded-xl bg-black p-3 text-center text-white"
+          >
+            로그인하고 저장하기
+          </Link>
+          {photo && <p className="text-center text-xs text-gray-500">로그인 화면으로 가면 지금 사진과 칸은 사라져요.</p>}
+        </div>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSession } from "@/lib/supabase/server";
@@ -15,12 +16,22 @@ const Input = z.object({
   goal_mode: z.enum(["maintain", "muscle", "fat_loss", "exam"]),
 });
 
-export async function saveProfile(form: FormData) {
+export type SaveResult = { ok: boolean; text: string } | null;
+
+export async function saveProfile(_prev: SaveResult, form: FormData): Promise<SaveResult> {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?next=/profile");
   const parsed = Input.safeParse(Object.fromEntries(form));
-  if (!parsed.success) throw new Error("입력값을 확인해 주세요.");
+  if (!parsed.success) return { ok: false, text: "입력값을 확인해 주세요. 체중은 30~200kg, 체지방률은 3~60%예요." };
+  // 개인 목표는 둘 다 있어야 계산된다 (computeTargets). 하나만 넣으면 아무것도 안 바뀌어서 헷갈린다
+  if ((parsed.data.weight_kg == null) !== (parsed.data.body_fat_pct == null)) {
+    return { ok: false, text: "개인 목표는 체중과 체지방률을 둘 다 넣어 주세요. 둘 다 비우면 기본 기준을 써요." };
+  }
   const { error } = await session.supabase.from("profiles").update(parsed.data).eq("id", session.user.id);
-  if (error) throw error;
-  redirect("/profile");
+  if (error) {
+    console.error("profile", error.message);
+    return { ok: false, text: "저장하지 못했어요. 잠시 뒤 다시 해 주세요." };
+  }
+  refresh(); // 아래 하루 목표 카드도 새 값으로
+  return { ok: true, text: "저장했어요. 하루 목표에 바로 반영돼요." };
 }
