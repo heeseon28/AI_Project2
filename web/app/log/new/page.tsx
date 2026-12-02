@@ -45,7 +45,7 @@ async function NewLog() {
     <>
       <div>
         <h1 className="text-xl font-bold">식판 기록</h1>
-        <p className="text-sm text-gray-500">사진 찍기 → 음식마다 칸 그리기 → 메뉴 확인 → 저장 순서예요.</p>
+        <p className="text-sm text-gray-500">사진 찍기 → 자동으로 그린 칸 고치기 → 메뉴 확인 → 저장 순서예요.</p>
       </div>
       <LogForm menus={menus} menuClasses={menuClasses} menuExtras={menuExtras} defaultMeal={currentMeal()} loggedIn={loggedIn} />
     </>

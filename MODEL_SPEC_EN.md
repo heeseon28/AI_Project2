@@ -139,7 +139,7 @@ Result processing includes crop extraction, preprocessing, batch inference, post
 
 ### 6.1 Shared preprocessing (training, validation, browser)
 
-1. On a preview that respects the JPEG/PNG display orientation, the user draws and adjusts a region per dish. Confirmed regions are converted to original-pixel coordinates and cropped. Cafeteria training data is extracted in the same units; AI Hub single-dish images are used as dish-level inputs.
+1. On a preview that respects the JPEG/PNG display orientation, the user checks and adjusts the automatically proposed regions (rule-based, `web/lib/propose.ts`) or draws a region per dish. Confirmed regions are converted to original-pixel coordinates and cropped. Cafeteria training data is extracted in the same units; AI Hub single-dish images are used as dish-level inputs.
 2. Convert to RGB. Training augmentation is applied only at this point.
 3. Scale the long side to 224 px and the short side by the same ratio, rounded (minimum 1 px). After bilinear interpolation, centre it on a 224×224 canvas and fill the margin with RGB (124, 116, 104). With an odd margin, the extra pixel goes to the right/bottom. Aspect ratio and the user-confirmed food area are preserved.
 4. Convert to float32 and divide by 255. Apply `(x − mean) / std` per RGB channel with ImageNet mean [0.485, 0.456, 0.406] and std [0.229, 0.224, 0.225].
