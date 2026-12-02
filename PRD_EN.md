@@ -47,7 +47,7 @@ A KENTECH student marks each food region on a photo of a cafeteria tray, and a C
 At sign-up or first profile setup, the user chooses either the adult-male or adult-female reference; the daily targets in §3.1 are then applied automatically. Age and body-composition inputs are not required.
 
 1. On "Capture tray", take a photo or choose one from the gallery.
-2. On the displayed photo, draw one region per dish. Move or resize regions, then confirm.
+2. After upload, food regions are drawn automatically (rule-based; a default layout if none are found). The user moves, resizes, deletes or adds regions so there is one per dish, then confirms.
 3. The browser crops the confirmed regions, runs the CNN, and shows the top-3 class names and model probabilities for each region.
 4. Among the real menus linked to each class, the dishes on that date's and meal's schedule are shown first. The user confirms the actual dish by choosing a candidate or searching all menus, and selects 0.5, 1 or 1.5 servings. Plain rice is added separately with its portion.
 5. The user sees estimated calories, carbohydrate, protein, fat and sodium per region and in total. Signed-in users can save the meal.
@@ -62,7 +62,7 @@ Guests can try everything from photo selection to nutrient display. Weekly analy
 ### 3.1 Essential Features (must work at final submission)
 | ID | Feature | Requirement |
 |---|---|---|
-| F1 | Tray capture/upload | On the photo preview, the user adds, moves, resizes and confirms each crop region |
+| F1 | Tray capture/upload | After upload, the browser proposes food regions automatically (`web/lib/propose.ts`: the tray surface is found and kept as a border between compartments; the remaining blobs are split by colour into boxes, and tray-coloured blobs are kept as rice only when solid; if none are found, a default layout taken from the KENTECH labels). This is rule-based, not a trained model. The user adds, moves, resizes, deletes and confirms each crop region |
 | F2 | **CNN menu recognition** | Batch inference on the confirmed regions in the browser; show top-3 classes and model probabilities for each |
 | F2a | Other · manual entry | Foods outside the model classes are found by name in the MFDS food database (19,738 foods, per-serving values) and logged. Regions needing review also show today's menu items that have no model class as chips |
 | F3 | Needs-confirmation handling | Below the threshold chosen on cafeteria validation data, the user must explicitly choose the dish |
@@ -136,7 +136,7 @@ Mobile first (width ≥ 360 px), bottom tab navigation.
 | Page | Path | Content | Login |
 |---|---|---|---|
 | Main | `/` | One-line service description, "Capture tray" button, (when signed in) today's progress and recommendation card | Not required |
-| Recognition | `/log/new` | Capture/select → draw and adjust crops on the photo → top-3 and model probabilities per region → confirm dish and portion → nutrition and save | Only for saving |
+| Recognition | `/log/new` | Capture/select → check and adjust the automatically drawn crops → top-3 and model probabilities per region → confirm dish and portion → nutrition and save | Only for saving |
 | Edit log | `/log/[id]` | Change a saved log's meal, each region's dish and portion, remove regions, delete the log ("수정" in the home list) | Required |
 | Analysis | `/dashboard` | Weekly radar, 14-day calories, recommendations | Required |
 | My info | `/profile` | MVP default reference choice; body composition only when personal targets are used (O1) | Required |
@@ -218,7 +218,7 @@ Personal records are limited to their owner by RLS; writes to menus, schedules a
 | Phone-browser inference time | Latency depends on region count and device | Run confirmed regions as one batch; verify each of the two speed targets in §9 |
 | Gap between training data and cafeteria photos (domain shift) | Lower accuracy on real photos | Collect across dates and menus; additional training on reviewed cafeteria train data |
 | Cafeteria dishes missing from AI Hub classes | Too few samples in that domain | Add frequent dishes as cafeteria-only classes (green salad, pork cutlet, pickled radish/pickles and pasta were added, learned from cafeteria photos only) and add cafeteria photos for those dishes. Manual dish selection is supported |
-| Tray region position differs per photo | Wrong region input | The user draws and adjusts each region on the preview |
+| Tray region position differs per photo | Wrong region input | Regions are proposed automatically per photo (rule-based) and the user checks and adjusts each one on the preview |
 | Unsupported ONNX operators | Conversion failure | Use a standard torchvision model and opset 17; compare outputs with ONNX Runtime right after conversion |
 | AI Hub data terms | Plan change if unusable | Downloaded under the research-use agreement and verified on 2026-11-22. Fallback if access is withdrawn: a Kaggle Korean food image dataset + cafeteria photos |
 

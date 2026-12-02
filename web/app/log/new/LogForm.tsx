@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition, type ChangeEvent, type PointerEvent } from "react";
 import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
+import { photoPixels, proposeBoxes, type Proposal } from "@/lib/propose";
 import { cropRegion, moveRegion, regionFromPoints, resizeRegion, type Region } from "@/lib/tray";
 import { MEAL_LABEL, PORTIONS, type Food, type Meal, type Menu, type Nutrients } from "@/lib/types";
 import { saveMeal } from "./actions";
@@ -64,6 +65,8 @@ export function LogForm({
   // r: 이 예측을 낸 영역 객체. 영역을 옮기면 새 객체가 되므로 r이 다르면 "다시 인식 중"이다
   const [preds, setPreds] = useState<Record<number, { r: Region; pred: Prediction }>>({});
   const [ai, setAi] = useState<AiState>("idle");
+  // 사진을 올렸을 때 자동으로 깐 칸 (lib/propose.ts). 안내 문구와 "모두 지우기"에 쓴다
+  const [proposed, setProposed] = useState<{ source: Proposal["source"]; count: number } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [tried, setTried] = useState(false); // 저장을 눌렀는데 안 고른 칸이 있었다
   const [saving, startSaving] = useTransition();
@@ -125,8 +128,18 @@ export function LogForm({
       bitmap.current?.close();
       bitmap.current = image;
       setPhoto({ url: URL.createObjectURL(file), aspect: image.width / image.height });
-      setRegions([]);
-      setPicks({});
+      // 음식 칸을 먼저 그려 둔다. 실패하면 지금처럼 빈 사진에서 직접 그린다
+      let auto: Region[] = [];
+      try {
+        const p = proposeBoxes(photoPixels(image));
+        auto = p.boxes.slice(0, MAX_REGIONS).map((b) => ({ id: nextId.current++, ...b }));
+        setProposed({ source: p.source, count: auto.length });
+      } catch (e) {
+        console.warn("자동 칸 찾기 실패, 직접 그리기 사용", e);
+        setProposed(null);
+      }
+      setRegions(auto);
+      setPicks(Object.fromEntries(auto.map((r) => [r.id, { menuId: null, portion: 1 }])));
       setPreds({});
       setRemoved(null);
       setSearchFor(null);
@@ -218,6 +231,15 @@ export function LogForm({
       return next;
     });
     if (searchFor === id) setSearchFor(null);
+  }
+
+  function clearRegions() {
+    setRegions([]);
+    setPicks({});
+    setRemoved(null);
+    setSearchFor(null);
+    setTried(false);
+    setProposed(null);
   }
 
   function undoRemove() {
@@ -368,6 +390,18 @@ export function LogForm({
             앨범에서 고르기
             {photoInput(false)}
           </label>
+        </div>
+      )}
+      {proposed && regions.length > 0 && (
+        <div role="status" className="flex items-center gap-2 rounded-xl bg-sky-50 pl-3 text-sm text-sky-900">
+          <p className="flex-1 py-2">
+            {proposed.source === "auto"
+              ? `음식 칸 ${proposed.count}개를 자동으로 그렸어요. 빠졌거나 틀린 칸은 고쳐 주세요.`
+              : "음식 위치를 찾지 못해 기본 칸 배치를 깔았어요. 사진에 맞게 옮기거나 지워 주세요."}
+          </p>
+          <button type="button" onClick={clearRegions} className="min-h-11 shrink-0 px-3 font-semibold underline">
+            모두 지우기
+          </button>
         </div>
       )}
       {photoMsg && (
