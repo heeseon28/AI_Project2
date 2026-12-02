@@ -74,5 +74,10 @@
   "단무지·피클",
   "파스타"
  ],
- "threshold": 0.45
+ "threshold": 0.45,
+ "menu_prior": {
+  "alpha": 10,
+  "threshold": 0.5,
+  "tta": true
+ }
 }

@@ -48,6 +48,7 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
 ```
 - `--resume`은 체크포인트보다 클래스가 많으면 기존 행을 이어 쓰고 새 행만 새로 시작한다.
 - 모델 선택은 **학식 val**로만 한다(test는 최종 보고용).
+- 다시 내보낸 뒤에는 식단표 설정도 다시 잰다(맥, 사진 필요): `../.venv/bin/python prior_eval.py --photos ../data/kentech_photos/instagram_screenshots/food_only_500` → 고른 α·τ·TTA를 `web/public/models/menu_cnn.labels.json`의 `menu_prior`에 넣는다. `export`는 이 칸을 쓰지 않는다. 빠지면 웹은 식단표 없이 동작한다.
 
 ## 5. 다음 할 일 (우선순위)
 1. **새 4클래스 val·test 라벨 사람 검수** → 바뀌면 §4로 재학습하고 `PLAN.md` 숫자를 갱신한다.
@@ -62,7 +63,9 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
    - 배포 전에 `menu_classes.csv`·`labels.json`·DB의 인덱스와 클래스가 같은지 전수 대조한다(MODEL_SPEC §6.3).
 4. **Task 3 DB·로직**:
    - ✅ Supabase 생성(2026-11-30), `0001_init.sql` 실행, 메뉴 72개 입력, Vercel 환경변수 설정. 배포 사이트에서 메뉴 72개 로드 확인.
-   - 확인 전: 매직링크 로그인(Authentication → URL Configuration에 `/auth/callback` 두 개 등록함), 기록 저장.
+   - 로그인은 이메일+비밀번호로 바꿈(2026-12-02). 매직링크는 Supabase 기본 메일 서버가 팀원에게만, 시간당 2통만 보내 친구가 `email rate limit exceeded`로 막혔음. Authentication → Sign In / Providers → Email의 **Confirm email을 꺼야** 가입 즉시 로그인됨.
+   - 저장한 기록은 홈 목록의 "수정"(`/log/[id]`)에서 끼니·메뉴·양을 고치거나 지울 수 있음.
+   - 확인 전: 배포 사이트에서 가입·로그인, 기록 저장·수정.
    - 관리자 지정: 로그인 후 SQL Editor에서 `update profiles set role = 'admin' where id = (select id from auth.users where email = '<이메일>');`
    - 아직 안 함: PRD 7절과의 차이(`model_classes`, `model_class_menu_map`, predictions 필드). 지금은 `menus.model_class_id` 1:1이다.
    - `lib/nutrition.ts`·`recommend.ts`를 PRD §3.1(KDRI 기본값, 나트륨 제외 점수)로 교체한다.

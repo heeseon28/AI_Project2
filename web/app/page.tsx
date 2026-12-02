@@ -49,7 +49,10 @@ async function Home() {
       <ul className="space-y-1 text-sm">
         {week.todayLogs.map((l) => (
           <li key={l.id}>
-            <b>{MEAL_LABEL[l.meal]}</b> {l.meal_items.map((i) => i.menu.name).join(", ")}
+            <b>{MEAL_LABEL[l.meal]}</b> {l.meal_items.map((i) => (i.portion === 1 ? i.menu.name : `${i.menu.name} ${i.portion}인분`)).join(", ")}{" "}
+            <Link href={`/log/${l.id}`} className="text-xs text-gray-500 underline">
+              수정
+            </Link>
           </li>
         ))}
       </ul>

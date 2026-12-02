@@ -70,7 +70,7 @@ Guests can try everything from photo selection to nutrient display. Weekly analy
 | F6 | Meal saving | Save signed-in users' meal logs to Supabase |
 | F7 | Daily/weekly analysis | Cumulative intake, progress and shortfall against targets, weekly nutrient radar, last-14-day calories |
 | F8 | Menu recommendation | Score the remaining dishes on this week's schedule with a rule-based "shortfall fill score" and recommend the top 3 |
-| F9 | Login | Supabase Auth email magic link |
+| F9 | Login | Supabase Auth email + password (email confirmation off: the default mail server only sends to team members, 2 per hour) |
 | F10 | Menu schedule management | An administrator enters the weekly schedule (date, meal, corner, dish) |
 | F11 | Default targets and notice | Apply the reference chosen at setup and state that these are general adult reference values. Not a substitute for medical or dietary advice |
 
@@ -136,9 +136,10 @@ Mobile first (width ≥ 360 px), bottom tab navigation.
 |---|---|---|---|
 | Main | `/` | One-line service description, "Capture tray" button, (when signed in) today's progress and recommendation card | Not required |
 | Recognition | `/log/new` | Capture/select → draw and adjust crops on the photo → top-3 and model probabilities per region → confirm dish and portion → nutrition and save | Only for saving |
+| Edit log | `/log/[id]` | Change a saved log's meal, each region's dish and portion, remove regions, delete the log ("수정" in the home list) | Required |
 | Analysis | `/dashboard` | Weekly radar, 14-day calories, recommendations | Required |
 | My info | `/profile` | MVP default reference choice; body composition only when personal targets are used (O1) | Required |
-| Login | `/login` | Email magic link | — |
+| Login | `/login` | Email + password; sign up on first use | — |
 | Menu admin | `/admin/menu` | Enter schedules and menus | Administrator |
 
 UI requirements

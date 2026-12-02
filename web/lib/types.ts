@@ -9,6 +9,9 @@ export const MEAL_LABEL: Record<Meal, string> = {
   dinner: "저녁",
 };
 
+/** 기록할 때 고르는 양(인분). DB는 0 < portion ≤ 3을 허용한다. */
+export const PORTIONS = [0.5, 1, 1.5];
+
 export type Nutrients = {
   kcal: number;
   carb: number;

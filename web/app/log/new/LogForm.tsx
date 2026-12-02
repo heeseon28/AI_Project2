@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition, type PointerEvent 
 import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
 import { cropRegion, moveRegion, regionFromPoints, resizeRegion, type Region } from "@/lib/tray";
-import { MEAL_LABEL, type Meal, type Menu } from "@/lib/types";
+import { MEAL_LABEL, PORTIONS, type Meal, type Menu } from "@/lib/types";
 import { saveMeal } from "./actions";
 
 // auto: AI가 기본 선택한 메뉴. 사용자가 고르기 전까지는 영역을 옮기면 새 예측으로 바뀐다
@@ -23,8 +23,19 @@ type Drag =
 
 const MIN_DRAG = 0.02; // 이보다 짧게 끌면 탭으로 보고 영역을 만들지 않는다
 
-export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defaultMeal: Meal; loggedIn: boolean }) {
+export function LogForm({
+  menus,
+  menuClasses,
+  defaultMeal,
+  loggedIn,
+}: {
+  menus: Menu[];
+  menuClasses: Partial<Record<Meal, number[]>>;
+  defaultMeal: Meal;
+  loggedIn: boolean;
+}) {
   const [meal, setMeal] = useState<Meal>(defaultMeal);
+  const todayClasses = menuClasses[meal]; // 오늘 이 끼니 식단표 → CNN 후보 가산점
   const [photo, setPhoto] = useState<{ url: string; aspect: number } | null>(null);
   const [regions, setRegions] = useState<Region[]>([]);
   const [draft, setDraft] = useState<Region | null>(null);
@@ -59,7 +70,7 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
     const crops = regions.map((r) => cropRegion(image, r));
     setThumbs(Object.fromEntries(regions.map((r, i) => [r.id, crops[i].toDataURL("image/jpeg", 0.8)])));
     let stale = false; // 결과가 오기 전에 영역이 또 바뀌면 옛 결과는 버린다
-    predict(crops)
+    predict(crops, todayClasses)
       .then((res) => {
         if (stale || !res) return;
         setPreds(Object.fromEntries(regions.map((r, i) => [r.id, res.predictions[i]])));
@@ -82,7 +93,7 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
     return () => {
       stale = true;
     };
-  }, [regions, dragging, byClass]);
+  }, [regions, dragging, byClass, todayClasses]);
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
@@ -261,6 +272,7 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
           {ai === "failed"
             ? "AI 모델을 불러오지 못했어요. 잘린 이미지를 보고 직접 골라 주세요."
             : "영역마다 메뉴 후보 3개와 모델 예측 확률을 보여 드려요. 확률이 낮으면 '확인 필요'로 표시돼요. 후보를 누르거나 목록에서 직접 고를 수 있어요."}
+          {ai !== "failed" && todayClasses?.length ? ` 오늘 ${MEAL_LABEL[meal]} 식단표 메뉴에 가산점을 줘요.` : ""}
         </p>
         {!regions.length && (
           <p className="text-sm text-gray-400">{photo ? "음식 영역을 그리면 잘라서 보여 드려요." : "사진을 고르면 시작할 수 있어요."}</p>
@@ -299,9 +311,11 @@ export function LogForm({ menus, defaultMeal, loggedIn }: { menus: Menu[]; defau
                     className="rounded border p-1 text-sm"
                     aria-label={`영역 ${i + 1} 양`}
                   >
-                    <option value={0.5}>0.5인분</option>
-                    <option value={1}>1인분</option>
-                    <option value={1.5}>1.5인분</option>
+                    {PORTIONS.map((v) => (
+                      <option key={v} value={v}>
+                        {v}인분
+                      </option>
+                    ))}
                   </select>
                 </div>
                 {pred && (
