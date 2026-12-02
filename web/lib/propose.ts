@@ -42,23 +42,24 @@ export type ProposeOptions = {
   maxBoxes: number;
 };
 
+// 학식 val 93장(675칸)에서 좌표 하강으로 고름 (합성 테스트를 깨는 bgTexture 8은 뺐다): IoU≥0.5 재현율 44.4% → 69.5%, 정밀도 69.0% → 71.9% (2026-12-02)
 export const DEFAULT_PROPOSE: ProposeOptions = {
-  color: 18,
+  color: 26,
   texture: 6,
   bgTexture: 6,
-  bgBins: 5,
-  bgMinShare: 0.04,
-  open: 1,
-  close: 2,
-  split: 0,
-  colors: 4,
-  colorMerge: 22,
+  bgBins: 7,
+  bgMinShare: 0.02,
+  open: 0,
+  close: 0,
+  split: 1,
+  colors: 8,
+  colorMerge: 8,
   grow: 3,
-  grayChroma: 8,
-  maxAspect: 4,
+  grayChroma: 6,
+  maxAspect: 3,
   holeArea: 0.02,
-  minArea: 0.008,
-  maxBoxes: 8,
+  minArea: 0.004,
+  maxBoxes: 12,
 };
 
 /** 작업 크기: 긴 변 픽셀. 칸 위치만 찾으면 되므로 작게 돌려 휴대폰에서도 수십 ms 안에 끝낸다 */
