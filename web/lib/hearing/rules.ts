@@ -98,7 +98,10 @@ export function buildCase(input: CaseInput): HearingCase {
     return m.kcal <= med * 0.75 && med - m.kcal >= 50 ? { g, med } : null;
   };
   // 낮은 열량만으로는 나오지 않는다: 오늘 부족분에 도움이 되거나 곁들이는 메뉴여야 한다
-  const absentPick = absent.filter((m) => helpful(m) || m.relation === "accompany").sort((a, b) => Number(!!lowOf(b)) - Number(!!lowOf(a)) || a.kcal - b.kcal)[0];
+  // 적게 먹은 날엔 가장 가벼운 메뉴가 아니라 부족분을 가장 채우는 메뉴를 부른다 (저열량으로 몰아붙이지 않게)
+  const absentPick = absent
+    .filter((m) => helpful(m) || m.relation === "accompany")
+    .sort((a, b) => (lowIntake ? scoreMenu(b, deficit, input.daily) - scoreMenu(a, deficit, input.daily) : Number(!!lowOf(b)) - Number(!!lowOf(a)) || a.kcal - b.kcal))[0];
   if (absentPick) {
     const n = witnesses.length + 1;
     const ids = [`CANDIDATE_${n}_KCAL`, `CANDIDATE_${n}_OFFERED`, `CANDIDATE_${n}_NOT_EATEN`];

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Char, Loading, MEAL_CHAR, type CharName } from "@/app/_components/Char";
 import { currentMeal } from "@/lib/date";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
-import { getSession } from "@/lib/supabase/server";
+import { getUser } from "@/lib/supabase/server";
 import { MEAL_LABEL, type Meal, type Nutrients } from "@/lib/types";
 import { loadWeekData } from "@/lib/week";
 import { StrategyCard } from "./_components/StrategyCard";
@@ -28,9 +28,9 @@ export default function HomePage() {
 }
 
 async function Home() {
-  const session = await getSession();
-  if (!session?.profile) return <Intro />;
-  const week = await loadWeekData(session.supabase, session.profile);
+  const auth = await getUser();
+  const week = auth && (await loadWeekData(auth.supabase, auth.user.id));
+  if (!week) return <Intro />;
   const today = sumItems(week.todayLogs.flatMap((l) => l.meal_items));
   const now = currentMeal();
   const nowLogged = week.todayLogs.some((l) => l.meal === now);

@@ -310,3 +310,15 @@ MCP 서버, 음성 API, 이미지 생성 API는 MVP에 필요하지 않다. 메�
 발표는 `식판 인식 → 사용자 확정·저장 → 메뉴들의 항의 → “맛있어서, 샐러드는 품절” 변론 → 항의 철회와 판결`로 진행한다. CNN은 이미지 해석, LSTM은 기존 시계열 예측, 외부 LLM API는 데이터에 근거한 캐릭터 상호작용을 담당한다고 설명한다. 청문회의 재미와 별개로 세 모듈의 검증 범위와 현재 연동 상태를 구분해 제시한다.
 
 MVP에서 제외: Apple Health 연동, MCP 서버, 음식 음성·이미지 실시간 생성, 무제한 대화, 건강 점수·유죄 점수, 사용자 대신 식사 수정, LLM이 임의로 계산한 영양값.
+
+## 12. 구현 상태 (2026-12-03)
+
+요구사항은 위 그대로 두고, 실제 구현과 다른 점만 적는다. 설정·운영 절차는 `HANDOFF.md` §5c.
+
+- 구현: `web/lib/hearing/`(`rules.ts` 후보·사실, `schema.ts` 검증, `provider.ts` 외부 호출, `fallback.ts` 기본 대사, `run.ts` 단계 실행), 라우트 `POST /api/hearings`, `POST /api/hearings/[id]/defense`, `GET /api/hearings/[id]`, 화면 `/log/[id]/hearing`. 비로그인 예시는 `/hearing` + `POST /api/hearings/demo`(저장 안 함, IP당 하루 10회, 서버 메모리 집계).
+- 업체: OpenAI 호환 어댑터 하나, Groq `openai/gpt-oss-120b`(`HEARING_AI_REASONING_EFFORT=low`). 처음 쓴 `llama-3.3-70b`는 Groq가 2026-08 내려 교체했다.
+- 6.2와 다른 점: 내부 인터페이스는 `generateHearing` 하나가 아니라 `runOpening` / `runVerdict`다. `HEARING_AI_FORMAT`은 없고 항상 `response_format: json_object`를 보낸다.
+- 6.4와 다른 점: 단계별 수동 재시도는 없다. 그래서 정상 경로의 실제 호출은 회차당 2회 이하이고, 4회 상한은 DB check와 defense 라우트의 방어선으로만 남아 있다.
+- 8.1·8.2와 다른 점: 토큰 수와 단계별 요청 ID는 저장하지 않는다. defense 요청은 `request_id`를 받지 않고 `status = 'opened'` 조건 갱신으로 판결을 한 번만 저장한다. `expires_at`(30일)은 저장하지만 지우는 작업은 아직 없다.
+- 확인: 배포 사이트에서 AI 대사 8/8개 검증 통과, 호출당 1.2~2.6초. Groq 무료 한도에서 빠른 연속 호출은 `rate_limited` → 기본 대사.
+- 남은 일: 10.2의 고정 20사례 평가, 팀 외 5명 설문, 30일 자동 삭제.

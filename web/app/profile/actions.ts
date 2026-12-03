@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getSession } from "@/lib/supabase/server";
+import { getUser } from "@/lib/supabase/server";
 
 const optionalNum = (min: number, max: number) =>
   z.preprocess((v) => (v === "" ? null : Number(v)), z.number().min(min).max(max).nullable());
@@ -19,7 +19,7 @@ const Input = z.object({
 export type SaveResult = { ok: boolean; text: string } | null;
 
 export async function saveProfile(_prev: SaveResult, form: FormData): Promise<SaveResult> {
-  const session = await getSession();
+  const session = await getUser(); // 프로필은 안 쓰니 조회하지 않는다
   if (!session) redirect("/login?next=/profile");
   const parsed = Input.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, text: "입력값을 확인해 주세요. 체중은 30~200kg, 체지방률은 3~60%예요." };

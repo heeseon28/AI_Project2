@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEMO_CASE } from "./demo";
 import { fallbackOpening, fallbackVerdict } from "./fallback";
 import { applyDefense, buildCase, type CaseInput } from "./rules";
 import { render, validateOpening, validateVerdict, type MenuInfo } from "./schema";
@@ -84,6 +85,13 @@ describe("buildCase", () => {
     expect(Object.keys(c.facts).some((k) => k.endsWith("_LOW"))).toBe(false);
     expect(applyDefense(c, { reason: "tasty", target: null }).decisions).not.toContain("alternative_available");
   });
+
+  it("on a low-intake day calls the most helpful absent menu, not the lightest one", () => {
+    const small = { kcal: 300, carb: 40, protein: 10, fat: 8, sodium: 500 };
+    const c = buildCase(base({ todayIntake: small, statuses: { 5: "not_eaten", 6: "not_eaten", 8: "not_eaten" } }));
+    const absent = c.witnesses.find((w) => w.kind === "challenge_absent")!;
+    expect(c.menus[absent.menuRef]).not.toBe("배추김치");
+  });
 });
 
 describe("applyDefense", () => {
@@ -163,9 +171,35 @@ describe("validate", () => {
     expect(validateVerdict({ utterances: [judge, ok.utterances[0]], decision_code: "choice_respected", action_id: "none" }, c, ["choice_respected"]).ok).toBe(false);
   });
 
+  it("puts a space between Korean text and a menu, and fixes 야/이야", () => {
+    expect(render([{ type: "text", value: "나" }, { type: "menu", id: eaten.menuRef }, { type: "text", value: "이야" }], c)).toBe("나 돈까스야");
+    expect(render([{ type: "menu", id: eaten.menuRef }, { type: "text", value: "야…!" }], { ...c, menus: { [eaten.menuRef]: "잡곡밥" } })).toBe("잡곡밥이야…!");
+  });
+
+  it("rejects menu names in text, facts used as reasons and odd digits", () => {
+    const bad = (parts: unknown[]) => validateOpening({ utterances: [{ speaker_id: eaten.id, parts, evidence_ids: [] }] }, c);
+    expect(bad([{ type: "text", value: "돈까스 먹었구나…!" }]).ok).toBe(false);
+    expect(bad([{ type: "text", value: "나 " }, { type: "fact", id: "EATEN_1_KCAL" }, { type: "text", value: "라서 골랐어?" }]).ok).toBe(false);
+    expect(bad([{ type: "text", value: "나 ① 등이야…!" }]).ok).toBe(false);
+  });
+
+  it("lets only the targeted witness answer, and a withdrawn one cannot cite facts", () => {
+    const absent = c.witnesses.find((w) => w.kind === "challenge_absent")!;
+    const r = applyDefense(c, { reason: "sold_out", target: absent.id });
+    const judge = { speaker_id: "judge", parts: [{ type: "text", value: "선택 존중합니다." }], evidence_ids: [] };
+    const say = (u: object) => validateVerdict({ utterances: [u, judge], decision_code: "claim_withdrawn", action_id: "keep_choice" }, r.case, r.decisions, absent.id).ok;
+    expect(say({ speaker_id: absent.id, parts: [{ type: "text", value: "품절이었구나… 항의 철회…!" }], evidence_ids: [] })).toBe(true);
+    expect(say({ speaker_id: absent.id, parts: [{ type: "text", value: "그래도 나 " }, { type: "fact", id: absent.facts[0] }, { type: "text", value: "짜리야…" }], evidence_ids: [] })).toBe(false);
+    expect(say({ speaker_id: eaten.id, parts: [{ type: "text", value: "흐에… 알겠어…!" }], evidence_ids: [] })).toBe(false);
+  });
+
   it("fallback lines pass the same validation", () => {
     expect(validateOpening(fallbackOpening(c), c).ok).toBe(true);
     const r = applyDefense(c, { reason: "tasty", target: eaten.id });
     expect(validateVerdict(fallbackVerdict(r.case, { reason: "tasty", target: eaten.id }, r.decisions), r.case, r.decisions).ok).toBe(true);
+    const absent = c.witnesses.find((w) => w.kind === "challenge_absent")!;
+    const w = applyDefense(c, { reason: "sold_out", target: absent.id });
+    expect(validateVerdict(fallbackVerdict(w.case, { reason: "sold_out", target: absent.id }, w.decisions), w.case, w.decisions, absent.id).ok).toBe(true);
+    expect(validateOpening(fallbackOpening(DEMO_CASE), DEMO_CASE).ok).toBe(true);
   });
 });

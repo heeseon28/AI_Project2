@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { getSession } from "@/lib/supabase/server";
+import { getUser } from "@/lib/supabase/server";
 import { loadWeekData } from "@/lib/week";
 import { StrategyCard } from "../_components/StrategyCard";
 import { WeekCharts } from "./WeekCharts";
@@ -18,8 +18,9 @@ export default function DashboardPage() {
 }
 
 async function Dashboard() {
-  const session = await getSession();
-  if (!session?.profile)
+  const auth = await getUser();
+  const week = auth && (await loadWeekData(auth.supabase, auth.user.id));
+  if (!week)
     return (
       <>
         <div className="flex items-center gap-3">
@@ -32,7 +33,6 @@ async function Dashboard() {
         </Link>
       </>
     );
-  const week = await loadWeekData(session.supabase, session.profile);
   return (
     <>
       <div className="flex items-center gap-3">

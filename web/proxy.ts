@@ -22,9 +22,9 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims도 만료된 토큰은 갱신한다. 비대칭 서명 키면 Auth 서버 왕복 없이 검증하고, 아니면 getUser로 돌아간다
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
 
   const { pathname, search } = request.nextUrl;
   // GET만: 서버 액션(POST)은 자기 redirect로 처리한다

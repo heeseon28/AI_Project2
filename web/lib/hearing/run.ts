@@ -38,7 +38,7 @@ export function runVerdict(c: HearingCase, d: Defense | null, decisions: Decisio
   if (!d) return Promise.resolve({ value: fallbackVerdict(c, null, decisions), source: "fallback", error: null, ms: 0, called: false });
   return attempt(
     () => callProvider(verdictMessages(c, d, decisions)),
-    (raw) => validateVerdict(raw, c, decisions),
+    (raw) => validateVerdict(raw, c, decisions, d.target),
     () => fallbackVerdict(c, d, decisions),
   );
 }

@@ -25,14 +25,20 @@ export async function createClient() {
   );
 }
 
-/** 로그인 사용자와 프로필. 로그인 안 했으면 null. */
-export async function getSession() {
+/** 로그인 사용자만. 프로필 조회를 다른 쿼리와 나란히 돌릴 때 쓴다. 로그인 안 했으면 null. */
+export async function getUser() {
   if (!supabaseConfigured) return null;
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).single<Profile>();
-  return { supabase, user, profile };
+  return user ? { supabase, user } : null;
+}
+
+/** 로그인 사용자와 프로필. 로그인 안 했으면 null. */
+export async function getSession() {
+  const auth = await getUser();
+  if (!auth) return null;
+  const { data: profile } = await auth.supabase.from("profiles").select("*").eq("id", auth.user.id).single<Profile>();
+  return { ...auth, profile };
 }

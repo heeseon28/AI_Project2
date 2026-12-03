@@ -23,27 +23,33 @@ export type WeekData = {
   candidates: WeeklyMenuRow[]; // 이번 주 아직 안 지난 끼니의 메뉴
 };
 
-/** 홈과 대시보드가 같이 쓰는 데이터. 서버 컴포넌트에서 호출한다. */
-export async function loadWeekData(supabase: SupabaseClient, profile: Profile): Promise<WeekData> {
+// Menu 타입에 있는 열만 (food_code·hearing_* 등은 이 화면에서 안 쓴다)
+export const MENU_COLS = "id, name, price, model_class_id, kcal, carb, protein, fat, sodium";
+
+/** 홈과 대시보드가 같이 쓰는 데이터. 서버 컴포넌트에서 호출한다. 프로필이 없으면 null. */
+export async function loadWeekData(supabase: SupabaseClient, userId: string): Promise<WeekData | null> {
   const today = kstDate();
   const from = addDays(today, -(HISTORY_DAYS - 1));
   const monday = weekStart(today);
   const sunday = addDays(monday, 6);
 
-  const [logsRes, menuRes] = await Promise.all([
+  // 프로필도 같이: 따로 먼저 읽으면 왕복이 한 번 늘어난다
+  const [profileRes, logsRes, menuRes] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle<Profile>(),
     supabase
       .from("meal_logs")
-      .select("id, eaten_at, meal, meal_items(portion, menu:menus(*))")
+      .select(`id, eaten_at, meal, meal_items(portion, menu:menus(${MENU_COLS}))`)
       .gte("eaten_at", `${from}T00:00:00+09:00`)
       .order("eaten_at")
       .returns<LogWithItems[]>(),
     supabase
       .from("weekly_menu")
-      .select("date, meal, corner, menu:menus(*)")
+      .select(`date, meal, corner, menu:menus(${MENU_COLS})`)
       .gte("date", today)
       .lte("date", sunday)
       .returns<WeeklyMenuRow[]>(),
   ]);
+  if (!profileRes.data) return null;
   if (logsRes.error) throw logsRes.error;
   if (menuRes.error) throw menuRes.error;
 
@@ -61,7 +67,7 @@ export async function loadWeekData(supabase: SupabaseClient, profile: Profile): 
 
   return {
     today,
-    targets: computeTargets(profile),
+    targets: computeTargets(profileRes.data),
     history,
     historyDates,
     eatenThisWeek,

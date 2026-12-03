@@ -1,10 +1,11 @@
 # HANDOFF — 학식 코치
 
-다음 작업자(사람 또는 AI 세션)를 위한 인수인계. 기준 시점 **2026-11-30**, 이 문서가 들어간 커밋 기준.
-**읽는 순서:** 이 파일 → `PLAN.md`("현재 상태", "Task 2 결과") → 필요한 부분만 `PRD.md` / `MODEL_SPEC.md`.
+다음 작업자(사람 또는 AI 세션)를 위한 인수인계. 기준 시점 **2026-11-30**(메뉴 청문회 §5c는 2026-12-03), 이 문서가 들어간 커밋 기준.
+**읽는 순서:** 이 파일 → `PLAN.md`("현재 상태", "Task 2 결과") → 필요한 부분만 `PRD.md` / `MODEL_SPEC.md` / `PRD_MENU_HEARING.md`.
 
 ## 1. 한 줄 요약
 - 서비스: 학식 식판 사진에서 음식마다 영역을 그리면, 팀이 fine-tuning한 CNN(MobileNetV3-Large)이 브라우저(ONNX Runtime Web)에서 메뉴 top-3를 보여준다 → 사용자가 확정 → 영양을 기록 → 다음 끼니를 추천한다.
+- 추가 기능: **메뉴 청문회**(§5c). 저장한 끼니의 메뉴들이 증인으로 나와 따지는 화면. 증인·숫자는 우리 코드가 정하고, 외부 LLM API(Groq)는 대사 문장만 쓴다. 팀이 학습한 모델이 아니다.
 - 진행: Task 1 계획·시제품 완료 → **Task 2 학습·평가 완료(2026-11-30)** → Task 3 연동 **진행 중**(브라우저 CNN·Supabase 연결 완료, `predictions` 기록·식단표·추천 남음) → Task 4 배포·실사용 테스트.
 
 ## 2. Task 2 최종 결과 (자세한 표는 `PLAN.md` "Task 2 결과")
@@ -31,6 +32,7 @@
 | 최종 가중치·ONNX·리포트 | 학습 PC(Windows, RTX 4060 Ti)의 `ml/menu_cnn/runs/mnv3_k71/`: `best.pt`, `menu_cnn.onnx`, `menu_cnn.labels.json`(threshold 0.45), `test_report.json`, `threshold_table.json`, `kentech_test_per_class.csv`, `kentech_test_confusion.csv` | ❌ (`runs/` 제외) |
 | 학습 데이터 | 학습 PC의 `ml/data/raw/menu_cls_256/menu_cls/` (`labels.json` 71개, 옛 67개는 `labels_67.json`, `aihub/`, `kentech/`) | ❌ |
 | Supabase | 프로젝트 `AI_project` (heeseon28 개인 조직, Tokyo, 무료), `https://oqydjkdnkattwkfrwnsa.supabase.co`. 키는 Vercel 환경변수와 각자 `web/.env.local`에만 둔다 | ❌ |
+| 메뉴 청문회 | `web/lib/hearing/`(규칙·검증·외부 호출·기본 대사), `web/app/api/hearings/`, 화면 `web/app/hearing/`(예시) · `web/app/log/[id]/hearing/`(본인 기록), DB `web/supabase/migrations/0003_hearing.sql` + `seed/menu_roles.sql` | ✅ |
 | 1·2단계 가중치 | 학습 PC의 `runs/mnv3/stage2.pt`(67클래스), `runs/resnet18/stage2.pt` | ❌ |
 
 **AI Hub·인스타 원본과 잘린 학식 이미지는 절대 Git·사이트·공개물에 올리지 않는다.** 학습·평가 전용이다.
@@ -115,6 +117,26 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
      - train 빠진 박스 채우기: `label_tool.py --split train`으로 검수한 뒤 train+val로 다시 학습한다. 학습 설정은 바꾸지 않고 test로 1회 확인한다.
      - 폰 실기기 추론 시간 재기.
      - 우유팩 같은 포장재를 잡는 경우가 아직 있다.
+5c. **메뉴 청문회** (2026-12-03, 기획 `PRD_MENU_HEARING.md`):
+   - 흐름: `/log/[id]` → "청문회" → `/log/[id]/hearing`. 로그인 없이는 `/hearing`에서 예시 식사로 본다(저장 안 함).
+   - 역할 분담: 증인(먹은 메뉴·같은 끼니 안 먹은 메뉴·보완 후보), 열량·영양 사실, 판결 선택지는 `lib/hearing/rules.ts`가 계산한다. LLM은 `text / fact / menu` 조각으로 말풍선만 쓰고, `schema.ts`가 숫자·단위·메뉴명이 text에 들어갔거나 허용 안 된 fact를 인용하면 거절한다 → `fallback.ts` 기본 대사. 화면에 `AI 생성 / 기본 대사`를 구분해 표시한다.
+   - 업체에 보내는 것: 날짜·끼니, 증인 역할과 메뉴 참조, 계산된 사실(`facts`), 메뉴 이름, 변론 사유와 "기타" 자유 입력(80자). 사진·계정·이메일·이력은 보내지 않는다. "먹기 어려움"(알레르기 등)은 내용 대신 "이 메뉴는 선택하기 어려웠음"만 보낸다(`provider.ts` `verdictMessages`). 자유 입력 원문은 DB에 저장하지 않는다.
+   - 라우트: `POST /api/hearings`(회차 + 증언), `POST /api/hearings/[id]/defense`(재반박 + 판결), `GET /api/hearings/[id]`, `POST /api/hearings/demo`(예시).
+   - 한도: 사용자당 하루 5회차, 회차당 외부 호출 최대 4회(DB check, 정상 경로는 증언 1 + 판결 1, "바로 판결"은 0), 호출 12초 제한·자동 재시도 없음. 예시 라우트는 IP당 하루 10회인데 서버 메모리에만 세서 인스턴스가 바뀌면 초기화된다(shortcut).
+   - 환경변수 (Vercel Production, 바꾸면 Redeploy):
+
+     | 이름 | 값 |
+     |---|---|
+     | `HEARING_AI_PROVIDER` | `openai-compatible` (지금 유일한 어댑터) |
+     | `HEARING_AI_BASE_URL` | `https://api.groq.com/openai/v1` |
+     | `HEARING_AI_MODEL` | `openai/gpt-oss-120b` |
+     | `HEARING_AI_API_KEY` | Groq 키 (비밀값, Vercel에만. Git·`.env.example`에 넣지 않음) |
+     | `HEARING_AI_REASONING_EFFORT` | `low` (추론 모델일 때만. 안 받는 모델이면 빼기) |
+
+     넷 중 하나라도 비면 외부 호출 없이 기본 대사로만 동작한다.
+   - Supabase: SQL Editor에서 `web/supabase/migrations/0003_hearing.sql` → `web/supabase/seed/menu_roles.sql` 순서로 한 번씩 실행한다. 메뉴 역할(`hearing_role`/`hearing_relation`)은 **Claude가 단 초안**이라 관리자가 `/admin/menu`의 "청문회 역할"에서 검수한다. `unknown` 메뉴는 열량 비교에서 빠진다.
+   - 확인 결과(배포 사이트): AI 대사 8/8개 검증 통과, 호출당 1.2~2.6초. Groq 무료 요금제는 빠르게 연달아 부르면 `rate_limited`(429)를 돌려줘 기본 대사로 넘어간다. 넘어간 이유는 Vercel 로그 `hearing fallback <코드>`와 `menu_hearings.error_code`에 남는다.
+   - 남은 일: 30일 지난 회차 자동 삭제(`expires_at`만 있고 지우는 작업 없음), PRD 10.2 고정 20사례 평가, 팀 외 사용자 설문.
 6. **Task 4**: 팀 외 5명 실사용, 폰 2종 추론 시간, 사용자 수정률, 최종 보고서.
    - 수정률은 `predictions`로 잰다. 저장할 때 칸마다 CNN top-1(메뉴, 확률, `model_version`)이 같이 들어간다. 기록을 나중에 고쳐도 같은 행을 비교하므로 고친 것까지 센다. SQL Editor에서 실행한다:
      ```sql
@@ -141,7 +163,9 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
   - 미들웨어 파일은 `proxy.ts`다.
   - ORT wasm은 jsdelivr `onnxruntime-web@1.31.1`에서 받는다.
   - 사이트는 Supabase 환경변수 없이도 동작해야 한다.
+- Vercel 함수 지역은 `web/vercel.json`의 `hnd1`(도쿄)이다. Supabase(Tokyo) 옆에 둬서 DB 왕복을 줄였다. 바꾸지 않는다.
+- 메뉴 청문회 `http_404`가 나면 모델 ID부터 본다. Groq가 2026-08 `llama-3.3-70b`를 내려서 404가 났고, 지금은 `openai/gpt-oss-120b`다. 바꿀 때는 Groq 콘솔의 모델 목록에서 확인한다.
 - `main`에 push하면 Vercel이 자동 배포된다. 환경변수를 바꾼 뒤에는 Deployments → ⋯ → Redeploy를 해야 반영된다.
 - Supabase:
-  - `0001_init.sql`은 이미 실행됐다. 다시 돌리면 "already exists"로 실패한다. 스키마 변경은 새 파일(`0002_…sql`)로 한다.
+  - `0001_init.sql`·`0002_foods.sql`은 이미 실행됐다. 다시 돌리면 "already exists"로 실패한다. 스키마 변경은 새 번호 파일로 한다(다음은 `0004_…sql`). `0003_hearing.sql`도 한 번만 실행한다.
   - 같은 조직의 `heeseon28's Project`는 다른 앱(숫자 인식으로 보임)의 DB다. `predictions`·`is_admin()`이 겹치니 쓰지 않는다.

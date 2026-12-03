@@ -65,6 +65,7 @@ export async function caseInput(
   statuses: Record<number, OfferedStatus>,
   complete: boolean,
 ): Promise<CaseInput> {
+  const laterMeals = MEALS.slice(MEALS.indexOf(m.meal) + 1);
   const [logs, next] = await Promise.all([
     db
       .from("meal_logs")
@@ -72,9 +73,14 @@ export async function caseInput(
       .gte("eaten_at", `${m.date}T00:00:00+09:00`)
       .lt("eaten_at", `${addDays(m.date, 1)}T00:00:00+09:00`)
       .returns<{ meal_items: { portion: number; menu: MenuInfo }[] }[]>(),
-    db.from("weekly_menu").select("date, meal").gte("date", m.date).order("date").limit(30).returns<{ date: string; meal: Meal }[]>(),
+    // 같은 날 식단표만 30줄이 넘을 수 있어, "더 늦은 끼니"를 조건으로 직접 묻는다
+    db
+      .from("weekly_menu")
+      .select("id")
+      .or(laterMeals.length ? `date.gt.${m.date},and(date.eq.${m.date},meal.in.(${laterMeals.join(",")}))` : `date.gt.${m.date}`)
+      .limit(1),
   ]);
-  const later = (next.data ?? []).some((w) => w.date > m.date || MEALS.indexOf(w.meal) > MEALS.indexOf(m.meal));
+  const later = !!next.data?.length;
   // 식단표에 있고 기록에 없는 메뉴의 확인만 받는다 (다른 끼니·다른 날 메뉴 id는 버린다)
   const allowed = new Set(m.notLogged.map((x) => x.id));
   const clean = Object.fromEntries(Object.entries(statuses).filter(([id]) => allowed.has(Number(id))));

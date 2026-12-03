@@ -24,8 +24,9 @@
 | 학식 사진 | 인스타 500장 수집 (`ml/data/kentech_photos/`, Git 제외). AI 초안 라벨 → 기존 클래스 val·test는 팀 검수 완료. 학식 전용 4개 클래스(그린샐러드·돈까스·단무지·피클·파스타) 추가해 **71클래스**, 영역 1,789칸 (train 987 / val 398 / test 404). ⚠️ 새 4개 클래스 박스 591개는 AI가 단 것이라 val·test 재검수 필요 |
 | 모델 | ✅ **Task 2 완료.** MobileNetV3 3단계, **학식 test top-1 84.7% / top-3 90.6%**, AI Hub test 83.5% / 93.6% (아래 Task 2 결과) |
 | ONNX | ✅ `runs/mnv3_k71/menu_cnn.onnx` 16.4MB, 71클래스, **τ = 0.45**, PyTorch 대비 최대 오차 8.1e-6·top-1 일치. `web/public/models/`에 배치, 웹에서 로드 확인 |
-| Vercel 배포 | https://ai-project2-henna.vercel.app |
+| Vercel 배포 | https://ai-project2-henna.vercel.app (함수 지역 `hnd1` 도쿄, `web/vercel.json`) |
 | Supabase | ✅ 프로젝트 `AI_project` (Tokyo, 무료) 연결. `0001_init.sql` 실행, 메뉴 72개 입력(71개가 CNN 클래스와 연결), Vercel 환경변수 설정 → 배포 사이트에서 메뉴 72개 로드 확인. 로그인·저장은 아직 확인 전 |
+| 메뉴 청문회 (추가 기능) | ✅ 동작 (2026-12-03, `PRD_MENU_HEARING.md`, HANDOFF §5c). 증인·숫자는 코드, 대사는 외부 LLM(Groq `openai/gpt-oss-120b`). 배포 사이트 AI 대사 8/8 검증 통과, 1.2~2.6초/호출. 남음: 20사례 평가, 사용자 설문, 30일 자동 삭제 |
 
 ---
 
@@ -200,6 +201,7 @@
 
 ## 선택 기능 (필수 기능이 끝난 뒤에만)
 PRD 3.2절 순서대로: 개인 목표치 → LSTM 부족분 예측(`ml/deficit_lstm/`, 실제 기록이 쌓여야 함) → 리뷰 감정 분석 → 배지 → 인바디 입력.
+- ✅ 메뉴 청문회 (`PRD_MENU_HEARING.md`): 구현·배포 완료. 남은 검증은 PRD_MENU_HEARING 10.2(고정 20사례, 팀 외 5명 설문)이고 Task 4 실사용 때 같이 한다.
 
 ## 데이터 수집 규칙 (전원)
 - 식판을 받으면 **먹기 전에** 위에서 한 장 찍는다. 칸 가이드에 맞춘다.

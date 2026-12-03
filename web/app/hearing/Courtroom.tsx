@@ -2,7 +2,7 @@
 
 // 메뉴 청문회 화면: 준비(확인·동의) → 증언 → 변론 → 판결. 숫자·메뉴 이름은 서버 스냅샷에서만 그린다.
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Char, type CharName } from "@/app/_components/Char";
 import { CONSENT_VERSION, JUDGE, REASON_LABEL, REASONS, render, type ActionId, type Decision, type OfferedStatus, type ReasonCode, type Utterance, type WitnessKind } from "@/lib/hearing/schema";
 import type { HearingView } from "@/lib/hearing/view";
@@ -50,18 +50,31 @@ export function Courtroom(props: Props) {
   const [view, setView] = useState<HearingView | null>(props.initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false); // 이 화면에서 열거나 판결했을 때만 새 내용으로 초점을 옮긴다 (첫 로드는 그대로)
+  const running = useRef(false);
 
   async function run(f: () => Promise<HearingView>) {
+    if (running.current) return; // 다시 그려지기 전 두 번 눌러도 요청은 하나 (회차·하루 한도가 두 번 깎이지 않게)
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
       setView(await f());
+      setMoved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "error");
+      const code = e instanceof Error ? e.message : "error";
+      // 변론 중 기록이 바뀌면 변론 폼 대신 "새 청문회 준비"를 보여 준다
+      if (code === "stale") setView((v) => v && { ...v, stale: true });
+      else setError(code);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
+  const restart = () => {
+    setView(null);
+    setError(null);
+  };
 
   const open = (statuses: Record<number, OfferedStatus>, complete: boolean) =>
     run(async () => {
@@ -80,8 +93,11 @@ export function Courtroom(props: Props) {
 
   return (
     <div className="space-y-4">
+      <p role="status" className="sr-only">
+        {busy ? (view ? "판결을 기다리는 중이에요" : "증인을 부르는 중이에요") : ""}
+      </p>
       {!view && (props.demo ? <DemoStart busy={busy} onOpen={() => open({}, true)} /> : <PrepForm prep={props.prep} busy={busy} onOpen={open} />)}
-      {view && <Hearing view={view} busy={busy} demo={!!props.demo} onDefend={defend} onRestart={() => setView(null)} mealLogId={props.prep?.mealLogId} />}
+      {view && <Hearing view={view} busy={busy} demo={!!props.demo} onDefend={defend} onRestart={restart} focus={moved} mealLogId={props.prep?.mealLogId} />}
       {error && (
         <p role="alert" className="card rounded-2xl p-3 text-sm text-red-700">
           {ERROR_LABEL[error] ?? "잠시 문제가 생겼어요. 다시 시도해 주세요."}
@@ -90,7 +106,7 @@ export function Courtroom(props: Props) {
       {view?.stale && !props.demo && (
         <div className="card space-y-2 rounded-2xl p-4 text-sm">
           <p>{ERROR_LABEL.stale}</p>
-          <button type="button" className="btn-primary w-full rounded-2xl p-3 font-semibold" onClick={() => setView(null)}>
+          <button type="button" className="btn-primary w-full rounded-2xl p-3 font-semibold" onClick={restart}>
             새 청문회 준비
           </button>
         </div>
@@ -126,7 +142,7 @@ function PrepForm({ prep, busy, onOpen }: { prep: Prep; busy: boolean; onOpen: (
               <select
                 value={statuses[m.id] ?? "unknown"}
                 onChange={(e) => setStatuses({ ...statuses, [m.id]: e.target.value as OfferedStatus })}
-                className="rounded-xl border border-gray-200 px-2 py-1.5"
+                className="min-h-11 shrink-0 rounded-xl border border-gray-200 px-2"
               >
                 {(Object.keys(STATUS_LABEL) as OfferedStatus[]).map((s) => (
                   <option key={s} value={s}>
@@ -140,15 +156,15 @@ function PrepForm({ prep, busy, onOpen }: { prep: Prep; busy: boolean; onOpen: (
       ) : (
         <p className="text-sm text-gray-600">이 끼니 식단표가 없거나 모두 기록했어요. 먹은 메뉴만 증인으로 나와요.</p>
       )}
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" checked={complete} onChange={(e) => setComplete(e.target.checked)} className="mt-0.5 size-4" />
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" checked={complete} onChange={(e) => setComplete(e.target.checked)} className="size-5 shrink-0" />
         <span>이 기록이 이번 끼니에 먹은 전부예요</span>
       </label>
       <p className="rounded-2xl bg-white/60 p-3 text-xs leading-relaxed text-gray-600">
         {prep.provider.configured ? (
           <>
-            대사를 만들려고 메뉴 이름·추정 수치·끼니·고른 변론 이유를 외부 AI({prep.provider.host}, {prep.provider.model})로 보내요. 사진·이름·이메일·키·몸무게는 보내지 않아요. 결과는 30일
-            뒤 지워져요.
+            대사를 만들려고 메뉴 이름·추정 수치·날짜와 끼니·고른 변론 이유(&ldquo;직접 말하기&rdquo;면 쓴 글도)를 외부 AI(
+            {prep.provider.host}, {prep.provider.model})로 보내요. 사진·이름·이메일·키·몸무게는 보내지 않아요. 결과는 30일 뒤 지워져요.
           </>
         ) : (
           <>지금은 외부 AI가 연결되어 있지 않아 기본 대사로 진행해요. 수치는 같은 규칙으로 계산해요.</>
@@ -201,6 +217,7 @@ function Hearing({
   mealLogId,
   onDefend,
   onRestart,
+  focus,
 }: {
   view: HearingView;
   busy: boolean;
@@ -208,42 +225,55 @@ function Hearing({
   mealLogId?: number;
   onDefend: (r: ReasonCode | null, target: string | null, text?: string) => void;
   onRestart: () => void;
+  focus: boolean;
 }) {
   const active = view.case.witnesses.filter((w) => !w.withdrawn || view.verdict);
   const [reason, setReason] = useState<ReasonCode | null>(null);
   const [target, setTarget] = useState<string | null>(active[0]?.id ?? null);
   const [text, setText] = useState("");
   const source = (s: string | null) => (s === "fallback" ? "기본 대사" : undefined);
+  const noWitness = view.case.witnesses.length === 0;
+  const openRef = useRef<HTMLElement>(null);
+  const verdictRef = useRef<HTMLElement>(null);
+  // 새 증언·판결로 초점을 옮겨 화면 읽기 사용자도 바로 듣게 한다
+  useEffect(() => {
+    if (focus) (view.verdict ? verdictRef : openRef).current?.focus();
+  }, [focus, view.verdict]);
 
   return (
     <>
       {view.case.example && <p className="inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">예시 식사</p>}
-      {view.opening.utterances.length === 0 ? (
-        <p className="card rounded-2xl p-3 text-sm text-gray-600">이번 식사에는 부를 증인이 없어요.</p>
-      ) : (
-        view.opening.utterances.map((u, i) => <Bubble key={`o${i}`} u={u} view={view} label={i === 0 ? source(view.openingSource) : undefined} />)
-      )}
+      <section ref={openRef} tabIndex={-1} aria-label="증언" className="space-y-4 outline-none">
+        {view.opening.utterances.length === 0 ? (
+          <p className="card rounded-2xl p-3 text-sm text-gray-600">이번 식사에는 부를 증인이 없어요.</p>
+        ) : (
+          view.opening.utterances.map((u, i) => <Bubble key={`o${i}`} u={u} view={view} label={i === 0 ? source(view.openingSource) : undefined} />)
+        )}
+      </section>
 
       {!view.verdict && !view.stale && (
         <section className="card space-y-3 rounded-3xl p-4">
           <h2 className="font-semibold">변론</h2>
-          <div className="flex flex-wrap gap-2">
-            {REASONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={reason === r}
-                onClick={() => setReason(r)}
-                className={`min-h-10 rounded-full px-3 text-sm ${reason === r ? "btn-primary font-semibold" : "bg-white/60"}`}
-              >
-                {REASON_LABEL[r]}
-              </button>
-            ))}
-          </div>
+          {/* 증인이 없으면 변론할 상대가 없어 바로 판결만 */}
+          {!noWitness && (
+            <div role="group" aria-label="변론 이유" className="flex flex-wrap gap-2">
+              {REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={reason === r}
+                  onClick={() => setReason(r)}
+                  className={`min-h-11 rounded-full px-3 text-sm ${reason === r ? "btn-primary font-semibold" : "bg-white/60"}`}
+                >
+                  {REASON_LABEL[r]}
+                </button>
+              ))}
+            </div>
+          )}
           {view.case.witnesses.length > 1 && (
             <label className="flex items-center gap-2 text-sm">
               <span className="shrink-0 text-gray-600">누구에게</span>
-              <select value={target ?? ""} onChange={(e) => setTarget(e.target.value || null)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-2 py-1.5">
+              <select value={target ?? ""} onChange={(e) => setTarget(e.target.value || null)} className="min-h-11 min-w-0 flex-1 rounded-xl border border-gray-200 px-2">
                 {view.case.witnesses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {view.case.menus[w.menuRef]} ({KIND_LABEL[w.kind]})
@@ -257,20 +287,28 @@ function Hearing({
               value={text}
               onChange={(e) => setText(e.target.value)}
               maxLength={80}
-              placeholder="80자 이내 (저장하지 않아요)"
-              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+              aria-label="변론 직접 쓰기"
+              placeholder="80자 이내 · AI에 보내고 저장은 안 해요"
+              className="min-h-11 w-full rounded-xl border border-gray-200 px-3 text-sm"
             />
           )}
           <div className="flex gap-2">
+            {!noWitness && (
+              <button
+                type="button"
+                disabled={busy || !reason}
+                onClick={() => onDefend(reason, target, reason === "other" ? text : undefined)}
+                className="btn-primary flex-1 rounded-2xl p-3 font-semibold disabled:opacity-40"
+              >
+                {busy ? "판결 중…" : "변론하기"}
+              </button>
+            )}
             <button
               type="button"
-              disabled={busy || !reason}
-              onClick={() => onDefend(reason, target, reason === "other" ? text : undefined)}
-              className="btn-primary flex-1 rounded-2xl p-3 font-semibold disabled:opacity-40"
+              disabled={busy}
+              onClick={() => onDefend(null, null)}
+              className={`min-h-11 rounded-2xl px-4 font-semibold disabled:opacity-40 ${noWitness ? "btn-primary flex-1" : "bg-white/60"}`}
             >
-              {busy ? "판결 중…" : "변론하기"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => onDefend(null, null)} className="rounded-2xl bg-white/60 px-4 font-semibold disabled:opacity-40">
               바로 판결
             </button>
           </div>
@@ -278,7 +316,7 @@ function Hearing({
       )}
 
       {view.verdict && (
-        <>
+        <section ref={verdictRef} tabIndex={-1} aria-label="판결" className="space-y-4 outline-none">
           {view.verdict.utterances.map((u, i) => (
             <Bubble key={`v${i}`} u={u} view={view} label={u.speaker_id === JUDGE ? source(view.verdictSource) : undefined} />
           ))}
@@ -298,16 +336,16 @@ function Hearing({
                 })}
             </div>
             {/* 판결 뒤 같은 식사로 새 회차 (하루 5번 제한은 그대로) */}
-            <button type="button" onClick={onRestart} className="block w-full text-sm text-gray-600 underline">
+            <button type="button" disabled={busy} onClick={onRestart} className="block min-h-11 w-full text-sm text-gray-600 underline">
               {demo ? "예시 청문회 다시 보기" : "이 식사로 청문회 다시 열기"}
             </button>
             {demo && (
-              <Link href="/login?next=/log/new" className="block text-sm underline">
+              <Link href="/login?next=/log/new" className="block py-3 text-sm underline">
                 내 식사로 청문회 열기
               </Link>
             )}
           </section>
-        </>
+        </section>
       )}
     </>
   );

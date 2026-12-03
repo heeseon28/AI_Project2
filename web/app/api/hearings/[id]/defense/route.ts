@@ -30,15 +30,32 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hearings/[i
   const defense = b.reason ? { reason: b.reason, target: b.target, text: b.reason === "other" ? b.text : undefined } : null;
   const { case: c, decisions } = applyDefense(row.snapshot, defense ?? { reason: "tasty", target: null });
   // 회차당 외부 호출은 4번까지: 넘으면 기본 대사
+  const willCall = !!defense && row.calls < 4;
+  const calls = row.calls + (willCall ? 1 : 0);
+  if (willCall) {
+    // 부르기 전에 호출 한 번을 먼저 잡는다: 동시에 여러 번 보내도 calls가 그대로인 요청 하나만 외부 API를 부른다
+    const { data: claimed, error: claimError } = await db
+      .from("menu_hearings")
+      .update({ calls })
+      .eq("id", id)
+      .eq("status", "opened")
+      .eq("calls", row.calls)
+      .select("id")
+      .maybeSingle();
+    if (claimError) {
+      console.error("menu_hearings claim", claimError.code);
+      return fail(500, "save_failed");
+    }
+    if (!claimed) return fail(409, "in_progress");
+  }
   // 기록 변경 확인(DB)과 판결(AI)을 동시에: 기록이 바뀐 드문 경우엔 판결을 버린다
   const [meal, step] = await Promise.all([
     loadMeal(db, row.meal_log_id),
-    row.calls >= 4
+    defense && !willCall
       ? { value: fallbackVerdict(c, defense, decisions), source: "fallback" as const, error: "call_limit", ms: 0, called: false }
       : runVerdict(c, defense, decisions),
   ]);
   if (!meal || meal.hash !== row.snapshot_hash) return fail(409, "stale");
-  const calls = row.calls + (step.called ? 1 : 0);
 
   // status='opened' 조건: 동시에 두 번 눌러도 판결은 한 번만 저장된다
   const { data: saved, error } = await db
@@ -50,7 +67,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hearings/[i
       status: "judged",
       reason_code: b.reason,
       action_id: step.value.action_id,
-      calls: Math.min(calls, 4),
+      calls,
       latency_ms: { ...row.latency_ms, verdict: step.ms },
       error_code: step.error,
     })

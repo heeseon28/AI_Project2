@@ -65,6 +65,8 @@ export async function POST(request: Request) {
     .single();
   if (error) {
     if (error.code === "23505") return fail(409, "in_progress");
+    // 0004 트리거가 동시 요청까지 막은 하루 한도
+    if (error.message === "daily_limit") return fail(429, "daily_limit");
     console.error("menu_hearings insert", error.code);
     return fail(500, "save_failed");
   }

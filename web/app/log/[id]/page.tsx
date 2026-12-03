@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { kstDate } from "@/lib/date";
-import { getSession } from "@/lib/supabase/server";
+import { getUser } from "@/lib/supabase/server";
 import { MEAL_LABEL } from "@/lib/types";
 import { EditForm, type Log } from "./EditForm";
 import { Loading } from "@/app/_components/Char";
@@ -22,7 +22,7 @@ export default function EditLogPage({ params }: PageProps<"/log/[id]">) {
 async function EditLog({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const session = await getSession();
+  const session = await getUser(); // 프로필은 안 쓰니 조회하지 않는다
   if (!session) redirect(`/login?next=/log/${id}`);
   const [logRes, menuRes] = await Promise.all([
     session.supabase

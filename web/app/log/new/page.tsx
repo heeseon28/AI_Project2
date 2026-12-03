@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { currentMeal, kstDate } from "@/lib/date";
-import { createClient, getSession, supabaseConfigured } from "@/lib/supabase/server";
+import { createClient, getUser, supabaseConfigured } from "@/lib/supabase/server";
 import type { Meal, Menu } from "@/lib/types";
+import { MENU_COLS } from "@/lib/week";
 import { LogForm } from "./LogForm";
 import { Char, Loading } from "@/app/_components/Char";
 
@@ -27,13 +28,13 @@ async function NewLog() {
   if (supabaseConfigured) {
     const supabase = await createClient();
     const [menuRes, todayRes, session] = await Promise.all([
-      supabase.from("menus").select("*").order("name").returns<Menu[]>(),
+      supabase.from("menus").select(MENU_COLS).order("name").returns<Menu[]>(),
       supabase
         .from("weekly_menu")
         .select("meal, menu:menus(id, name, model_class_id)")
         .eq("date", kstDate())
         .returns<{ meal: Meal; menu: { id: number; name: string; model_class_id: number | null } }[]>(),
-      getSession(),
+      getUser(), // 로그인 여부만 본다: 프로필 조회는 왕복만 늘린다
     ]);
     menus = menuRes.data ?? [];
     for (const { meal, menu } of todayRes.data ?? []) {
