@@ -9,14 +9,19 @@ type Step<T> = { value: T; source: Source; error: string | null; ms: number; cal
 
 async function attempt<T>(call: () => Promise<unknown>, check: (raw: unknown) => { ok: true; value: T } | { ok: false; error: string }, fallback: () => T): Promise<Step<T>> {
   const t0 = Date.now();
+  let step: Step<T>;
   try {
     const checked = check(await call());
-    if (checked.ok) return { value: checked.value, source: "ai", error: null, ms: Date.now() - t0, called: true };
-    return { value: fallback(), source: "fallback", error: `invalid:${checked.error}`, ms: Date.now() - t0, called: true };
+    step = checked.ok
+      ? { value: checked.value, source: "ai", error: null, ms: Date.now() - t0, called: true }
+      : { value: fallback(), source: "fallback", error: `invalid:${checked.error}`, ms: Date.now() - t0, called: true };
   } catch (e) {
     const code = e instanceof ProviderError ? e.code : "error";
-    return { value: fallback(), source: "fallback", error: code, ms: Date.now() - t0, called: code !== "not_configured" };
+    step = { value: fallback(), source: "fallback", error: code, ms: Date.now() - t0, called: code !== "not_configured" };
   }
+  // 기본 대사로 넘어간 이유를 Vercel 로그에 남긴다 (키·대사 원문은 남기지 않는다)
+  if (step.error) console.warn("hearing fallback", step.error, `${step.ms}ms`);
+  return step;
 }
 
 export function runOpening(c: HearingCase): Promise<Step<Opening>> {

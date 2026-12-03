@@ -10,6 +10,7 @@ export type HearingView = {
   verdict: Verdict | null;
   verdictSource: Source | null;
   stale: boolean; // 기록이 바뀌어 이 회차는 끝났다
+  fallbackReason?: string | null; // 예시 식사만: 기본 대사로 넘어간 이유 코드 (not_configured, http_401, invalid:… 등)
 };
 
 type Row = {

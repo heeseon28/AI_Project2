@@ -37,10 +37,12 @@ export async function POST(request: Request) {
 
   if (b.stage === "opening") {
     const step = allowed ? await runOpening(DEMO_CASE) : null;
-    return Response.json(view(step ? { opening: step.value, openingSource: step.source } : { opening: fallbackOpening(DEMO_CASE) }));
+    return Response.json(
+      view(step ? { opening: step.value, openingSource: step.source, fallbackReason: step.error } : { opening: fallbackOpening(DEMO_CASE), fallbackReason: "demo_limit" }),
+    );
   }
   const defense = b.reason ? { reason: b.reason, target: b.target, text: b.reason === "other" ? b.text : undefined } : null;
   const { case: c, decisions } = applyDefense(DEMO_CASE, defense ?? { reason: "tasty", target: null });
-  const verdict = allowed ? (await runVerdict(c, defense, decisions)) : { value: fallbackVerdict(c, defense, decisions), source: "fallback" as const };
-  return Response.json(view({ case: c, verdict: verdict.value, verdictSource: verdict.source }));
+  const verdict = allowed ? await runVerdict(c, defense, decisions) : { value: fallbackVerdict(c, defense, decisions), source: "fallback" as const, error: "demo_limit" };
+  return Response.json(view({ case: c, verdict: verdict.value, verdictSource: verdict.source, fallbackReason: verdict.error }));
 }
