@@ -5,7 +5,7 @@
 
 export type Box = { x: number; y: number; w: number; h: number }; // 사진 크기 대비 비율 (0~1), tray.ts Region과 같은 단위
 export type Pixels = { data: ArrayLike<number>; width: number; height: number }; // RGBA, ImageData와 같은 모양
-export type Proposal = { boxes: Box[]; source: "auto" | "template" };
+export type Proposal = { boxes: Box[]; source: "model" | "auto" | "template" };
 
 export type ProposeOptions = {
   /** 식판 바닥색과의 Lab 거리(ΔE)가 이보다 크면 음식 후보 */

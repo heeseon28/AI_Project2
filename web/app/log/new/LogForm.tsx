@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition, type ChangeEvent, type PointerEvent } from "react";
 import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
-import { photoPixels, proposeBoxes, type Proposal } from "@/lib/propose";
+import { findFoodRegions, loadDetector } from "@/lib/detect";
+import type { Proposal } from "@/lib/propose";
 import { cropRegion, moveRegion, regionFromPoints, resizeRegion, type Region } from "@/lib/tray";
 import { MEAL_LABEL, PORTIONS, type Food, type Meal, type Menu, type Nutrients } from "@/lib/types";
 import { saveMeal } from "./actions";
@@ -66,13 +67,19 @@ export function LogForm({
   const [preds, setPreds] = useState<Record<number, { r: Region; pred: Prediction; version: string }>>({});
   const [ai, setAi] = useState<AiState>("idle");
   // 사진을 올렸을 때 자동으로 깐 칸 (lib/propose.ts). 안내 문구와 "모두 지우기"에 쓴다
-  const [proposed, setProposed] = useState<{ source: Proposal["source"]; count: number } | null>(null);
+  const [proposed, setProposed] = useState<{ source: Proposal["source"] | "finding"; count: number } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [tried, setTried] = useState(false); // 저장을 눌렀는데 안 고른 칸이 있었다
   const [saving, startSaving] = useTransition();
   const bitmap = useRef<ImageBitmap | null>(null);
   const drag = useRef<Drag | null>(null);
   const nextId = useRef(1);
+  const photoSeq = useRef(0); // 칸을 찾는 동안 사진을 또 고르면 옛 결과는 버린다
+
+  // 검출 모델(8.8MB)은 이 화면에 들어오면 바로 받기 시작한다. 사진을 고를 때쯤이면 준비돼 있게
+  useEffect(() => {
+    loadDetector();
+  }, []);
 
   useEffect(
     () => () => {
@@ -128,18 +135,8 @@ export function LogForm({
       bitmap.current?.close();
       bitmap.current = image;
       setPhoto({ url: URL.createObjectURL(file), aspect: image.width / image.height });
-      // 음식 칸을 먼저 그려 둔다. 실패하면 지금처럼 빈 사진에서 직접 그린다
-      let auto: Region[] = [];
-      try {
-        const p = proposeBoxes(photoPixels(image));
-        auto = p.boxes.slice(0, MAX_REGIONS).map((b) => ({ id: nextId.current++, ...b }));
-        setProposed({ source: p.source, count: auto.length });
-      } catch (e) {
-        console.warn("자동 칸 찾기 실패, 직접 그리기 사용", e);
-        setProposed(null);
-      }
-      setRegions(auto);
-      setPicks(Object.fromEntries(auto.map((r) => [r.id, { menuId: null, portion: 1 }])));
+      setRegions([]);
+      setPicks({});
       setPreds({});
       setRemoved(null);
       setSearchFor(null);
@@ -150,6 +147,21 @@ export function LogForm({
         setAi("loading");
         loadCnn().then((m) => setAi(m ? "ready" : "failed"));
       }
+      // 음식 칸을 자동으로 그린다 (검출 모델 → 안 되면 규칙 기반). 그동안 직접 그린 칸은 그대로 두고 뒤에 붙인다
+      const seq = ++photoSeq.current;
+      setProposed({ source: "finding", count: 0 });
+      findFoodRegions(image)
+        .then((p) => {
+          if (seq !== photoSeq.current) return;
+          const auto = p.boxes.map((b) => ({ id: nextId.current++, ...b }));
+          setRegions((cur) => [...auto, ...cur].slice(0, MAX_REGIONS));
+          setPicks((cur) => ({ ...Object.fromEntries(auto.map((r) => [r.id, { menuId: null, portion: 1 }])), ...cur }));
+          setProposed({ source: p.source, count: Math.min(auto.length, MAX_REGIONS) });
+        })
+        .catch((e) => {
+          console.warn("자동 칸 찾기 실패, 직접 그리기 사용", e);
+          if (seq === photoSeq.current) setProposed(null);
+        });
     } catch {
       setPhotoMsg("이 사진은 열 수 없어요(HEIC 등). JPEG나 PNG 사진으로 골라 주세요.");
     }
@@ -234,6 +246,7 @@ export function LogForm({
   }
 
   function clearRegions() {
+    photoSeq.current++; // 아직 찾는 중이면 그 결과도 버린다
     setRegions([]);
     setPicks({});
     setRemoved(null);
@@ -400,10 +413,15 @@ export function LogForm({
           </label>
         </div>
       )}
-      {proposed && regions.length > 0 && (
+      {proposed?.source === "finding" && (
+        <p role="status" className="rounded-xl bg-brand-soft p-3 text-sm text-brand">
+          음식 칸을 찾는 중이에요…
+        </p>
+      )}
+      {proposed && proposed.source !== "finding" && regions.length > 0 && (
         <div role="status" className="flex items-center gap-2 rounded-xl bg-sky-50 pl-3 text-sm text-sky-900">
           <p className="flex-1 py-2">
-            {proposed.source === "auto"
+            {proposed.source !== "template"
               ? `음식 칸 ${proposed.count}개를 자동으로 그렸어요. 빠졌거나 틀린 칸은 고쳐 주세요.`
               : "음식 위치를 찾지 못해 기본 칸 배치를 깔았어요. 사진에 맞게 옮기거나 지워 주세요."}
           </p>
