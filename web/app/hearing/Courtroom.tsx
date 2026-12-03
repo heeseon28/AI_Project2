@@ -66,10 +66,7 @@ export function Courtroom(props: Props) {
   const open = (statuses: Record<number, OfferedStatus>, complete: boolean) =>
     run(async () => {
       if (props.demo) return post("/api/hearings/demo", { stage: "opening" });
-      const { id } = await post("/api/hearings", { meal_log_id: props.prep.mealLogId, statuses, complete, consent_version: CONSENT_VERSION, request_id: crypto.randomUUID() });
-      const res = await fetch(`/api/hearings/${id}`);
-      if (!res.ok) throw new Error("not_found");
-      return res.json();
+      return post("/api/hearings", { meal_log_id: props.prep.mealLogId, statuses, complete, consent_version: CONSENT_VERSION, request_id: crypto.randomUUID() });
     });
 
   const defend = (reason: ReasonCode | null, target: string | null, text?: string) =>

@@ -9,6 +9,16 @@ const jua = Jua({ weight: "400", subsets: ["latin"], variable: "--font-jua", dis
 export const metadata: Metadata = {
   title: { default: "학식 코치", template: "%s · 학식 코치" },
   description: "KENTECH 학식 식판을 찍으면 메뉴와 영양을 알려 주고 다음 끼니를 추천해요.",
+  // 링크 미리보기 이미지(opengraph-image.png)의 절대 주소
+  metadataBase: new URL("https://ai-project2-henna.vercel.app"),
+  openGraph: {
+    title: "학식 코치",
+    description: "식판 사진 한 장이면 메뉴·영양 인식부터 다음 끼니 추천까지",
+    siteName: "학식 코치",
+    locale: "ko_KR",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image" },
   applicationName: "학식 코치",
   // 홈 화면에 추가할 때 이름 (안 쓰면 그 화면 제목이 붙는다). capable을 켜면 뒤로 가기 없는 전체 화면이 되어 끈다
   appleWebApp: { title: "학식 코치", capable: false },

@@ -25,15 +25,11 @@ async function Hearing({ params }: { params: Promise<{ id: string }> }) {
   if (!Number.isInteger(id)) notFound();
   const session = await getSession();
   if (!session) redirect(`/login?next=/log/${id}/hearing`);
-  const meal = await loadMeal(session.supabase, id);
+  const [meal, { data: row }] = await Promise.all([
+    loadMeal(session.supabase, id),
+    session.supabase.from("menu_hearings").select(HEARING_COLS).eq("meal_log_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
   if (!meal) notFound(); // 없거나 남의 기록(RLS)
-  const { data: row } = await session.supabase
-    .from("menu_hearings")
-    .select(HEARING_COLS)
-    .eq("meal_log_id", id)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
   const title = `${meal.date} ${MEAL_LABEL[meal.meal]} · ${meal.eaten.map((e) => e.menu.name).join(", ")}`;
 
   return (

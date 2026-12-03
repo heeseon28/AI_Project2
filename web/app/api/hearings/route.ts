@@ -6,6 +6,7 @@ import { providerInfo } from "@/lib/hearing/provider";
 import { buildCase } from "@/lib/hearing/rules";
 import { runOpening } from "@/lib/hearing/run";
 import { CONSENT_VERSION, OFFERED_STATUS, PROMPT_VERSION, SCHEMA_VERSION } from "@/lib/hearing/schema";
+import { HEARING_COLS, toView, type HearingView } from "@/lib/hearing/view";
 import { getSession } from "@/lib/supabase/server";
 
 const DAILY_LIMIT = 5; // 사용자당 하루 회차 수 (운영하며 조정)
@@ -28,15 +29,15 @@ export async function POST(request: Request) {
   const db = session.supabase;
   const b = parsed.data;
 
+  // 서로 기다릴 필요 없는 조회는 한꺼번에 (DB 왕복이 응답 시간의 대부분)
+  const [{ data: existing }, { count }, meal] = await Promise.all([
+    db.from("menu_hearings").select(HEARING_COLS).eq("request_id", b.request_id).maybeSingle(),
+    db.from("menu_hearings").select("id", { count: "exact", head: true }).gte("created_at", `${kstDate()}T00:00:00+09:00`),
+    loadMeal(db, b.meal_log_id),
+  ]);
   // 같은 버튼을 두 번 눌렀으면 이미 만든 회차를 돌려준다
-  const { data: existing } = await db.from("menu_hearings").select("id").eq("request_id", b.request_id).maybeSingle();
-  if (existing) return Response.json({ id: existing.id });
-
-  const today = kstDate();
-  const { count } = await db.from("menu_hearings").select("id", { count: "exact", head: true }).gte("created_at", `${today}T00:00:00+09:00`);
+  if (existing) return Response.json(toView(existing, existing.snapshot_hash !== meal?.hash));
   if ((count ?? 0) >= DAILY_LIMIT) return fail(429, "daily_limit");
-
-  const meal = await loadMeal(db, b.meal_log_id);
   if (!meal) return fail(404, "not_found");
   if (!meal.eaten.length) return fail(400, "empty_meal");
   const statuses = Object.fromEntries(Object.entries(b.statuses).map(([k, v]) => [Number(k), v]));
@@ -74,5 +75,7 @@ export async function POST(request: Request) {
     .update({ opening: step.value, opening_source: step.source, calls: step.called ? 1 : 0, latency_ms: { opening: step.ms }, error_code: step.error })
     .eq("id", row.id);
   if (upError) console.error("menu_hearings opening", upError.code);
-  return Response.json({ id: row.id });
+  // 화면이 GET을 한 번 더 부르지 않게 회차를 바로 돌려준다
+  const view: HearingView = { id: row.id, case: c, opening: step.value, openingSource: step.source, verdict: null, verdictSource: null, stale: false };
+  return Response.json(view);
 }

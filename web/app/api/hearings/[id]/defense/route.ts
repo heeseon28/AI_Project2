@@ -26,17 +26,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hearings/[i
   const { data: row } = await db.from("menu_hearings").select(HEARING_COLS).eq("id", id).maybeSingle();
   if (!row) return fail(404, "not_found");
   if (row.verdict) return Response.json(toView(row, false)); // 이미 판결: 다시 부르지 않는다
-  const meal = await loadMeal(db, row.meal_log_id);
-  if (!meal || meal.hash !== row.snapshot_hash) return fail(409, "stale");
-
   const b = parsed.data;
   const defense = b.reason ? { reason: b.reason, target: b.target, text: b.reason === "other" ? b.text : undefined } : null;
   const { case: c, decisions } = applyDefense(row.snapshot, defense ?? { reason: "tasty", target: null });
   // 회차당 외부 호출은 4번까지: 넘으면 기본 대사
-  const step =
+  // 기록 변경 확인(DB)과 판결(AI)을 동시에: 기록이 바뀐 드문 경우엔 판결을 버린다
+  const [meal, step] = await Promise.all([
+    loadMeal(db, row.meal_log_id),
     row.calls >= 4
       ? { value: fallbackVerdict(c, defense, decisions), source: "fallback" as const, error: "call_limit", ms: 0, called: false }
-      : await runVerdict(c, defense, decisions);
+      : runVerdict(c, defense, decisions),
+  ]);
+  if (!meal || meal.hash !== row.snapshot_hash) return fail(409, "stale");
   const calls = row.calls + (step.called ? 1 : 0);
 
   // status='opened' 조건: 동시에 두 번 눌러도 판결은 한 번만 저장된다
