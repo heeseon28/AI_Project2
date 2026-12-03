@@ -79,7 +79,15 @@ export async function callProvider(messages: { role: string; content: string }[]
     res = await fetch(`${process.env.HEARING_AI_BASE_URL!.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${process.env.HEARING_AI_API_KEY}` },
-      body: JSON.stringify({ model: info.model, messages, response_format: { type: "json_object" }, temperature: 0.8, max_tokens: 800 }),
+      body: JSON.stringify({
+        model: info.model,
+        messages,
+        response_format: { type: "json_object" },
+        temperature: 0.8,
+        max_tokens: 2000, // 추론 모델(gpt-oss 등)은 생각하는 토큰도 여기서 쓴다
+        // 추론 모델만: low면 빠르다. 추론을 안 받는 모델에 보내면 거절될 수 있어 설정했을 때만 보낸다
+        ...(process.env.HEARING_AI_REASONING_EFFORT ? { reasoning_effort: process.env.HEARING_AI_REASONING_EFFORT } : {}),
+      }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
