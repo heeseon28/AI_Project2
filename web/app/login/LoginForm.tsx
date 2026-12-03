@@ -1,5 +1,6 @@
 "use client";
 
+import { Char } from "@/app/_components/Char";
 import { startTransition, useActionState, useState } from "react";
 import { signIn } from "./actions";
 
@@ -16,9 +17,10 @@ export function LoginForm({ next }: { next: string }) {
         const data = new FormData(e.currentTarget);
         startTransition(() => action(data));
       }}
-      className="space-y-4 pt-12"
+      className="card pop mt-10 space-y-4 p-5"
     >
-      <h1 className="text-2xl font-bold">{signup ? "가입하기" : "로그인"}</h1>
+      <Char name={signup ? "shisa-bun" : "chiikawa-onigiri"} size={88} priority className="float mx-auto -mt-14" />
+      <h1 className="text-center text-3xl text-brand">{signup ? "가입하기" : "로그인"}</h1>
       <p className="text-sm text-gray-500">
         {signup ? "쓸 이메일과 비밀번호를 정하면 바로 시작해요." : "로그인하면 기록을 저장하고 주간 분석과 추천을 볼 수 있어요."}
       </p>
@@ -63,7 +65,7 @@ export function LoginForm({ next }: { next: string }) {
         </p>
       </div>
 
-      <button disabled={pending} className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-50">
+      <button disabled={pending} className="w-full rounded-2xl btn-primary p-3 font-semibold text-center text-white disabled:opacity-50">
         {pending ? "확인 중…" : signup ? "가입하고 시작하기" : "로그인"}
       </button>
       <p role="alert" className="text-sm text-red-600">

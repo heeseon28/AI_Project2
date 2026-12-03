@@ -15,15 +15,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f7f3ec",
+  themeColor: "#f4f1fb",
   viewportFit: "cover", // iPhone 홈 인디케이터 영역은 하단 탭이 safe-area-inset-bottom만큼 비운다
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`h-full antialiased ${jua.variable}`}>
-      {/* 아래 여백 = 하단 탭 높이 + 홈 인디케이터. 마지막 내용과 footer가 탭에 가리지 않게 */}
-      <body className="mx-auto flex min-h-full max-w-md flex-col px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))]">
+      {/* 아래 여백 = 떠 있는 하단 탭 높이 + 홈 인디케이터. 마지막 내용과 footer가 탭에 가리지 않게 */}
+      <body className="mx-auto flex min-h-full max-w-md flex-col px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <main className="flex-1 space-y-4">{children}</main>
         {/* PRD M9 안전장치 문구 */}
         <footer className="mt-8 text-xs text-gray-500">영양 수치는 추정치예요. 이 서비스는 의료·영양 상담을 대신하지 않아요.</footer>

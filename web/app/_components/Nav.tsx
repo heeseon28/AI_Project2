@@ -29,7 +29,7 @@ export function Nav() {
   return (
     <nav
       aria-label="주 메뉴"
-      className="fixed inset-x-0 bottom-0 border-t bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      className="card fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-md rounded-full"
     >
       {/* /log/[id]처럼 주소를 미리 모르는 화면에서는 현재 탭을 요청 때 알 수 있어서 Suspense가 필요하다 */}
       <Suspense fallback={<Tabs current={undefined} />}>
@@ -45,7 +45,7 @@ function CurrentTabs() {
 
 function Tabs({ current }: { current: string | undefined }) {
   return (
-    <ul className="mx-auto flex max-w-md">
+    <ul className="flex px-1">
       {TABS.map((t) => {
         const active = t.href.split("/")[1] === current; // 첫 경로 조각으로 비교: /log/3도 기록 탭
         return (

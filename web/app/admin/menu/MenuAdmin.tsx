@@ -13,7 +13,7 @@ const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 const dow = (d: string) => "일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()];
 const chip = (on: boolean) => `min-h-11 rounded-full border px-3 ${on ? "bg-brand text-white" : ""}`;
 const input = "min-h-11 rounded-lg border px-2 text-base"; // 16px 미만이면 iPhone이 입력할 때 화면을 확대한다
-const button = "w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-40";
+const button = "w-full rounded-2xl btn-primary p-3 font-semibold text-center text-white disabled:opacity-40";
 
 /** 날짜·끼니·코너를 한 번 고르고 그 칸의 메뉴 여러 개를 한꺼번에 넣는다. 아래 표는 고른 날짜가 있는 주를 보여 준다. */
 export function WeeklyMenuEditor({ menus, rows, days, today }: { menus: string[]; rows: Row[]; days: string[]; today: string }) {

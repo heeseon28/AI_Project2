@@ -6,12 +6,13 @@ import { computeTargets, NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT } from "@/
 import { getSession } from "@/lib/supabase/server";
 import { signOut } from "../login/actions";
 import { ProfileForm } from "./ProfileForm";
+import { Char, Loading } from "@/app/_components/Char";
 
 export const metadata: Metadata = { title: "내 정보" };
 
 export default function ProfilePage() {
   return (
-    <Suspense fallback={<p className="text-sm text-gray-500">불러오는 중…</p>}>
+    <Suspense fallback={<Loading />}>
       <Profile />
     </Suspense>
   );
@@ -25,7 +26,10 @@ async function Profile() {
 
   return (
     <>
-      <h1 className="text-xl font-bold">내 정보</h1>
+      <div className="flex items-center gap-3">
+        <h1 className="flex-1 text-2xl text-brand">내 정보</h1>
+        <Char name="shisa-bun" size={56} priority className="float" />
+      </div>
       <ProfileForm profile={p} />
 
       <section className="card p-4 text-sm">

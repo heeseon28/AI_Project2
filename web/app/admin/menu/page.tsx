@@ -4,13 +4,14 @@ import { Suspense } from "react";
 import { addDays, kstDate, weekStart } from "@/lib/date";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { MenuRegister, WeeklyMenuEditor, type Row } from "./MenuAdmin";
+import { Loading } from "@/app/_components/Char";
 
 export const metadata: Metadata = { title: "식단표 관리" };
 
 // PRD F10: 주간 식단표 입력. 메뉴 100개 같은 대량 등록은 Supabase 대시보드 CSV 임포트가 빠르다.
 export default function AdminMenuPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-gray-500">불러오는 중…</p>}>
+    <Suspense fallback={<Loading />}>
       <AdminMenu />
     </Suspense>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Char } from "@/app/_components/Char";
 import { useEffect, useMemo, useRef, useState, useTransition, type ChangeEvent, type PointerEvent } from "react";
 import { loadCnn, predict, type Prediction } from "@/lib/cnn";
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT, sumItems } from "@/lib/nutrition";
@@ -76,9 +77,16 @@ export function LogForm({
   const nextId = useRef(1);
   const photoSeq = useRef(0); // 칸을 찾는 동안 사진을 또 고르면 옛 결과는 버린다
 
-  // 검출 모델(8.8MB)은 이 화면에 들어오면 바로 받기 시작한다. 사진을 고를 때쯤이면 준비돼 있게
+  // 검출 모델(8.8MB)은 화면이 다 그려진 뒤 한가할 때 미리 받는다. 데이터 절약 모드면 사진을 고를 때 받는다
   useEffect(() => {
-    loadDetector();
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const start = () => void loadDetector();
+    if ("requestIdleCallback" in window) {
+      const id = requestIdleCallback(start, { timeout: 3000 });
+      return () => cancelIdleCallback(id);
+    }
+    const t = setTimeout(start, 1500);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(
@@ -311,7 +319,7 @@ export function LogForm({
       {!loggedIn && !photo && (
         <div className="flex items-center gap-3 card p-4 text-sm">
           <p className="flex-1">저장하려면 사진을 찍기 전에 로그인해 주세요. 로그인 없이도 인식은 해 볼 수 있어요.</p>
-          <Link href="/login?next=/log/new" className="flex min-h-11 shrink-0 items-center rounded-xl bg-brand px-4 text-white">
+          <Link href="/login?next=/log/new" className="flex min-h-11 shrink-0 items-center rounded-2xl btn-primary px-4 font-semibold text-white">
             로그인
           </Link>
         </div>
@@ -385,15 +393,15 @@ export function LogForm({
                 addRegion({ id: nextId.current++, x: k, y: k, w: 0.3, h: 0.3 });
               }}
               disabled={regions.length >= MAX_REGIONS}
-              className="min-h-11 flex-1 rounded-xl border px-2 disabled:opacity-40"
+              className="min-h-11 flex-1 rounded-xl border bg-white/60 px-2 disabled:opacity-40"
             >
               칸 추가
             </button>
-            <label className={`${FILE_BUTTON} flex min-h-11 flex-1 items-center justify-center border px-2`}>
+            <label className={`${FILE_BUTTON} flex min-h-11 flex-1 items-center justify-center border bg-white/60 px-2`}>
               다시 찍기
               {photoInput(true)}
             </label>
-            <label className={`${FILE_BUTTON} flex min-h-11 flex-1 items-center justify-center border px-2`}>
+            <label className={`${FILE_BUTTON} flex min-h-11 flex-1 items-center justify-center border bg-white/60 px-2`}>
               앨범에서
               {photoInput(false)}
             </label>
@@ -401,25 +409,31 @@ export function LogForm({
           <p className="text-xs text-gray-500">네모 안을 끌면 옮기고, 오른쪽 아래 점을 끌면 크기가 바뀌어요. 사진은 서버로 보내지 않아요.</p>
         </>
       ) : (
-        <div className="space-y-2 rounded-2xl border-2 border-dashed p-4 text-center">
-          <p className="text-sm text-gray-500">식판 전체가 보이게 위에서 찍어 주세요. 사진은 서버로 보내지 않아요.</p>
-          <label className={`${FILE_BUTTON} block bg-brand p-3 text-white`}>
+        <div className="card space-y-3 p-5 text-center">
+          <div aria-hidden className="flex items-end justify-center gap-1">
+            <Char name="chiikawa-rice" size={56} className="float" />
+            <Char name="usagi-salad" size={66} className="float [animation-delay:-1.5s]" />
+            <Char name="hachiware-egg-rice" size={56} className="float [animation-delay:-3s]" />
+          </div>
+          <p className="text-sm text-gray-600">식판 전체가 보이게 위에서 찍어 주세요. 사진은 서버로 보내지 않아요.</p>
+          <label className={`${FILE_BUTTON} block btn-primary p-3 font-semibold`}>
             카메라로 찍기
             {photoInput(true)}
           </label>
-          <label className={`${FILE_BUTTON} block border p-3`}>
+          <label className={`${FILE_BUTTON} block border bg-white/60 p-3`}>
             앨범에서 고르기
             {photoInput(false)}
           </label>
         </div>
       )}
       {proposed?.source === "finding" && (
-        <p role="status" className="rounded-xl bg-brand-soft p-3 text-sm text-brand">
-          음식 칸을 찾는 중이에요…
+        <p role="status" className="card flex items-center gap-3 p-3 text-sm text-brand">
+          <Char name="chiikawa-chef" size={40} className="float shrink-0" />
+          AI가 음식 칸을 찾는 중이에요…
         </p>
       )}
       {proposed && proposed.source !== "finding" && regions.length > 0 && (
-        <div role="status" className="flex items-center gap-2 rounded-xl bg-sky-50 pl-3 text-sm text-sky-900">
+        <div role="status" className="card flex items-center gap-2 pl-3 text-sm text-gray-800">
           <p className="flex-1 py-2">
             {proposed.source !== "template"
               ? `음식 칸 ${proposed.count}개를 자동으로 그렸어요. 빠졌거나 틀린 칸은 고쳐 주세요.`
@@ -630,7 +644,7 @@ export function LogForm({
           type="button"
           onClick={onSave}
           disabled={saving || !regions.length}
-          className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-40"
+          className="w-full rounded-2xl btn-primary p-3 font-semibold text-center text-white disabled:opacity-40"
         >
           {saving ? "저장 중…" : regions.length ? `${regions.length}칸 기록 저장` : "칸을 그리면 저장할 수 있어요"}
         </button>
@@ -642,7 +656,7 @@ export function LogForm({
             onNavigate={(e) => {
               if (regions.length && !confirm("로그인 화면으로 가면 지금 사진과 칸이 사라져요. 갈까요?")) e.preventDefault();
             }}
-            className="block rounded-xl bg-brand p-3 text-center text-white"
+            className="block rounded-2xl btn-primary p-3 font-semibold text-center text-white"
           >
             로그인하고 저장하기
           </Link>

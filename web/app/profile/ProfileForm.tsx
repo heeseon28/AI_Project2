@@ -79,7 +79,7 @@ export function ProfileForm({ profile: p }: { profile: Profile }) {
         <p className="text-xs text-gray-500">체성분은 건강 정보예요. 본인만 볼 수 있고 다른 학생과 비교하지 않아요.</p>
       </details>
 
-      <button disabled={pending} className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-50">
+      <button disabled={pending} className="w-full rounded-2xl btn-primary p-3 font-semibold text-center text-white disabled:opacity-50">
         {pending ? "저장 중…" : "저장"}
       </button>
       <p role="status" className={result?.ok ? "text-brand" : "text-red-600"}>

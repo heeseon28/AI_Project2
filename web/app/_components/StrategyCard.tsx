@@ -1,5 +1,6 @@
 "use client";
 
+import { Char } from "@/app/_components/Char";
 import { useEffect, useState } from "react";
 import { addDays, daysLeftInWeek } from "@/lib/date";
 import { baselineForecast, weeklyDeficit } from "@/lib/forecast";
@@ -45,7 +46,10 @@ export function StrategyCard({ week }: { week: WeekData }) {
 
   return (
     <section className="space-y-3 card p-4">
-      <h2 className="font-semibold">다음 끼니 추천</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="flex-1 font-semibold">다음 끼니 추천</h2>
+        <Char name="usagi-salad" size={48} className="-my-2" />
+      </div>
       {isUndereating(week.history, daily) && (
         <p className="rounded-lg bg-amber-100 p-2 text-sm text-amber-900">
           최근 3일 동안 목표보다 많이 적게 드셨어요. 한 끼 더 챙겨 드세요.
@@ -93,7 +97,7 @@ export function StrategyCard({ week }: { week: WeekData }) {
               <p className="text-xs text-gray-500">이번 주 남은 식단표에서 부족분을 가장 많이 채우는 메뉴예요. 영양값은 추정치예요.</p>
               <ul className="space-y-2">
                 {result.recs.map((r) => (
-                  <li key={`${r.date}-${r.meal}-${r.menu.id}`} className="rounded-xl bg-gray-50 p-3 text-sm">
+                  <li key={`${r.date}-${r.meal}-${r.menu.id}`} className="rounded-2xl bg-white/70 p-3 text-sm ring-1 ring-white">
                     <p className="text-xs text-gray-500">
                       {when(r.date)} {MEAL_LABEL[r.meal]} · {r.corner}코너
                     </p>

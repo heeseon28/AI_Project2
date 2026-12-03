@@ -149,7 +149,7 @@ export function EditForm({ log, menus }: { log: Log; menus: { id: number; name: 
           {saveError}
         </p>
       )}
-      <button disabled={busy || allRemoved} className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-40">
+      <button disabled={busy || allRemoved} className="w-full rounded-2xl btn-primary p-3 font-semibold text-center text-white disabled:opacity-40">
         {saving ? "저장 중…" : "저장"}
       </button>
 

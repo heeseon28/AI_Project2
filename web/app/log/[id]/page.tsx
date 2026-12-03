@@ -5,13 +5,14 @@ import { kstDate } from "@/lib/date";
 import { getSession } from "@/lib/supabase/server";
 import { MEAL_LABEL } from "@/lib/types";
 import { EditForm, type Log } from "./EditForm";
+import { Loading } from "@/app/_components/Char";
 
 export const metadata: Metadata = { title: "기록 수정" };
 
 /** 저장한 기록 고치기: 끼니, 칸별 메뉴·양, 칸 빼기, 기록 삭제. */
 export default function EditLogPage({ params }: PageProps<"/log/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-gray-500">불러오는 중…</p>}>
+    <Suspense fallback={<Loading />}>
       <EditLog params={params} />
     </Suspense>
   );

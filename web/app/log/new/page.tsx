@@ -5,13 +5,14 @@ import { currentMeal, kstDate } from "@/lib/date";
 import { createClient, getSession, supabaseConfigured } from "@/lib/supabase/server";
 import type { Meal, Menu } from "@/lib/types";
 import { LogForm } from "./LogForm";
+import { Char, Loading } from "@/app/_components/Char";
 
 export const metadata: Metadata = { title: "기록" };
 
 // 로그인 없이 열린다 (과제: 강사가 배포 URL에서 바로 입력 화면을 볼 수 있어야 함). 저장만 로그인 필요.
 export default function NewLogPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-gray-500">불러오는 중…</p>}>
+    <Suspense fallback={<Loading />}>
       <NewLog />
     </Suspense>
   );
@@ -43,9 +44,12 @@ async function NewLog() {
   }
   return (
     <>
-      <div>
-        <h1 className="text-xl font-bold">식판 기록</h1>
-        <p className="text-sm text-gray-500">사진 찍기 → 자동으로 그린 칸 고치기 → 메뉴 확인 → 저장 순서예요.</p>
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <h1 className="text-2xl text-brand">식판 기록</h1>
+          <p className="text-sm text-gray-500">사진 찍기 → 자동으로 그린 칸 고치기 → 메뉴 확인 → 저장 순서예요.</p>
+        </div>
+        <Char name="chiikawa-chef" size={64} priority className="float shrink-0" />
       </div>
       <LogForm menus={menus} menuClasses={menuClasses} menuExtras={menuExtras} defaultMeal={currentMeal()} loggedIn={loggedIn} />
     </>

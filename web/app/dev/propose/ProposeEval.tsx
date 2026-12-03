@@ -100,7 +100,7 @@ export function ProposeEval() {
         type="button"
         onClick={run}
         disabled={busy || !photos.length || !labels.size}
-        className="min-h-11 rounded-xl bg-brand px-4 text-white disabled:opacity-40"
+        className="min-h-11 rounded-2xl btn-primary px-4 font-semibold text-white disabled:opacity-40"
       >
         {busy ? "도는 중…" : `평가 (라벨 있는 사진 ${photos.filter((f) => labels.has(f.name)).length}장)`}
       </button>
