@@ -14,12 +14,12 @@ export function fallbackOpening(c: HearingCase): Opening {
       const kcal = w.facts.find((x) => x.endsWith("_KCAL"))!;
       const parts: Part[] =
         w.kind === "challenge_eaten"
-          ? [t("내가 "), f(kcal), t("인 거 알고 골랐어? 왜 나 먹었음? 맛있어서라면 일단 인정.")]
+          ? [t("야…! 나 "), f(kcal), t("짜리인데…?! 왜 나야…? 맛있어서라면… 인정…!")]
           : w.kind === "ask_choice"
-            ? [t("오늘 "), m(w.menuRef), t(" 골랐네? 무슨 이유였는지 들어나 보자.")]
+            ? [t("우와… 오늘 "), m(w.menuRef), t(" 골랐구나…! 왜 골랐는지 궁금해…")]
             : w.kind === "challenge_absent"
-              ? [t("나도 오늘 나왔는데 왜 안 골랐어? 내 쪽은 "), f(kcal), t("였다고.")]
-              : [t("나 먹었으면 "), f(w.facts[0]), t(" 채웠을걸? 그냥 그렇다고.")];
+              ? [t("나도… 오늘 나왔는데… 나 "), f(kcal), t("짜리야… 왜 안 골랐어… 엉엉")]
+              : [t("저기… 나 먹었으면 "), f(w.facts[0]), t(" 채웠을 텐데… 그냥 그렇다구…")];
       return { speaker_id: w.id, parts, evidence_ids: w.facts };
     });
   return { utterances };
@@ -37,10 +37,10 @@ export function fallbackVerdict(c: HearingCase, d: Defense | null, decisions: De
   const utterances: Utterance[] = [];
   const target = d?.target ? c.witnesses.find((w) => w.id === d.target) : undefined;
   if (target?.withdrawn) {
-    const line = d!.reason === "sold_out" ? "품절이면 내 항의는 철회할게. 내 잘못도 네 잘못도 아니네." : "먹기 어려웠다면 어쩔 수 없지. 항의 철회!";
+    const line = d!.reason === "sold_out" ? "품절이었구나… 그럼 어쩔 수 없지… 항의 철회…!" : "먹기 어려웠구나… 그럼 괜찮아…! 항의 철회…";
     utterances.push({ speaker_id: target.id, parts: [t(line)], evidence_ids: [] });
   } else if (target && d) {
-    utterances.push({ speaker_id: target.id, parts: [t("흠, 그 이유라면 들어줄게.")], evidence_ids: [] });
+    utterances.push({ speaker_id: target.id, parts: [t("흐에… 그런 이유였구나… 알겠어…!")], evidence_ids: [] });
   }
   const decision: Decision = decisions.includes("claim_withdrawn")
     ? "claim_withdrawn"

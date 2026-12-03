@@ -125,6 +125,11 @@ describe("validate", () => {
     expect(render([...parts], c)).toBe("왜 골랐어? 돈까스 추정 468 kcal인데?");
   });
 
+  it("removes a stray space before a particle after a menu", () => {
+    expect(render([{ type: "text", value: "나도 " }, { type: "menu", id: eaten.menuRef }, { type: "text", value: " 로 나왔어" }], c)).toBe("나도 돈까스로 나왔어");
+    expect(render([{ type: "menu", id: eaten.menuRef }, { type: "text", value: " 로봇" }], c)).toBe("돈까스 로봇");
+  });
+
   it("rejects bubbles that only list facts", () => {
     const facts = ["EATEN_1_PORTION", "EATEN_1_KCAL", "EATEN_1_HIGH"].map((id) => ({ type: "fact", id }));
     expect(validateOpening({ utterances: [{ speaker_id: eaten.id, parts: [{ type: "text", value: "왜 이거 골랐어?" }, ...facts], evidence_ids: [] }] }, c).ok).toBe(false);

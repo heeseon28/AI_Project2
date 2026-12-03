@@ -84,7 +84,9 @@ export function render(parts: Part[], c: Pick<HearingCase, "facts" | "menus">): 
     const s = p.type === "text" ? p.value : p.type === "fact" ? (c.facts[p.id] ?? "") : (c.menus[p.id] ?? "");
     // 사실·메뉴 조각이 다른 사실·메뉴나 문장부호 바로 뒤에 붙으면 한 칸 띄운다 (사실 뒤 조사는 붙여 쓰므로 text는 그대로)
     const needsSpace = p.type !== "text" && out && !/\s$/.test(out) && (parts[i - 1].type !== "text" || /[?!.,~…]$/.test(out));
-    out += (needsSpace ? " " : "") + s;
+    // 메뉴·사실 바로 뒤 조사 앞의 띄어쓰기는 지운다 ("시금치나물 로" → "시금치나물로")
+    const text = p.type === "text" && i > 0 && parts[i - 1].type !== "text" ? s.replace(/^\s+(?=(으로|로|을|를|이|가|은|는|와|과|도|의|랑|이랑|짜리)(?=[\s.,!?…~]|$))/, "") : s;
+    out += (needsSpace ? " " : "") + text;
   });
   return out;
 }
