@@ -79,7 +79,14 @@ const BANNED = /비만|뚱뚱|돼지|살찌|살쪄|살 ?빼|다이어트 ?실패
 
 /** 조각을 화면 문구로 바꾼다 */
 export function render(parts: Part[], c: Pick<HearingCase, "facts" | "menus">): string {
-  return parts.map((p) => (p.type === "text" ? p.value : p.type === "fact" ? (c.facts[p.id] ?? "") : (c.menus[p.id] ?? ""))).join("");
+  let out = "";
+  parts.forEach((p, i) => {
+    const s = p.type === "text" ? p.value : p.type === "fact" ? (c.facts[p.id] ?? "") : (c.menus[p.id] ?? "");
+    // 사실·메뉴 조각이 다른 사실·메뉴나 문장부호 바로 뒤에 붙으면 한 칸 띄운다 (사실 뒤 조사는 붙여 쓰므로 text는 그대로)
+    const needsSpace = p.type !== "text" && out && !/\s$/.test(out) && (parts[i - 1].type !== "text" || /[?!.,~…]$/.test(out));
+    out += (needsSpace ? " " : "") + s;
+  });
+  return out;
 }
 
 /** 한 말풍선 검사. 문제가 있으면 이유를 돌려준다 */
@@ -96,6 +103,11 @@ function checkUtterance(u: Utterance, c: HearingCase, allowedSpeakers: Set<strin
     if (p.type === "menu" && !(p.id in c.menus)) return `menu:${p.id}`;
   }
   for (const id of u.evidence_ids) if (!citable.has(id)) return `evidence:${id}`;
+  // 사실을 줄줄이 읊지 않게: 증인은 사실 2개, 판사는 1개까지, 그리고 캐릭터의 말이 있어야 한다
+  const facts = u.parts.filter((p) => p.type === "fact").length;
+  if (facts > (u.speaker_id === JUDGE ? 1 : 2)) return "too_many_facts";
+  const said = u.parts.reduce((n, p) => n + (p.type === "text" ? p.value.replace(/\s/g, "").length : 0), 0);
+  if (said < 4) return "too_little_text";
   const text = render(u.parts, c).trim();
   if (!text) return "empty";
   if (text.length > max) return "too_long";
@@ -107,7 +119,7 @@ type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 /** 증언 응답 검증: 증인마다 많아야 하나, 철회하지 않은 증인만 */
 export function validateOpening(raw: unknown, c: HearingCase): Checked<Opening> {
   const r = z.object({ utterances: z.array(UtteranceSchema).min(1).max(3) }).safeParse(raw);
-  if (!r.success) return { ok: false, error: "shape" };
+  if (!r.success) return { ok: false, error: `shape:${r.error.issues[0]?.path.join(".")}` };
   const speakers = new Set(c.witnesses.filter((w) => !w.withdrawn).map((w) => w.id));
   const seen = new Set<string>();
   for (const u of r.data.utterances) {
@@ -128,7 +140,7 @@ export function validateVerdict(raw: unknown, c: HearingCase, decisions: Decisio
       action_id: z.enum(ACTIONS),
     })
     .safeParse(raw);
-  if (!r.success) return { ok: false, error: "shape" };
+  if (!r.success) return { ok: false, error: `shape:${r.error.issues[0]?.path.join(".")}` };
   const v = r.data;
   if (!decisions.includes(v.decision_code)) return { ok: false, error: `decision:${v.decision_code}` };
   if (v.action_id !== "none" && !c.actions.includes(v.action_id)) return { ok: false, error: `action:${v.action_id}` };

@@ -115,6 +115,22 @@ describe("validate", () => {
     if (r.ok) expect(render(r.value.utterances[0].parts, c)).toBe("내가 추정 468 kcal인 거 알고 먹었어?");
   });
 
+  it("spaces facts that follow other facts or punctuation, but keeps particles attached", () => {
+    const parts = [
+      { type: "text", value: "왜 골랐어?" },
+      { type: "menu", id: eaten.menuRef },
+      { type: "fact", id: "EATEN_1_KCAL" },
+      { type: "text", value: "인데?" },
+    ] as const;
+    expect(render([...parts], c)).toBe("왜 골랐어? 돈까스 추정 468 kcal인데?");
+  });
+
+  it("rejects bubbles that only list facts", () => {
+    const facts = ["EATEN_1_PORTION", "EATEN_1_KCAL", "EATEN_1_HIGH"].map((id) => ({ type: "fact", id }));
+    expect(validateOpening({ utterances: [{ speaker_id: eaten.id, parts: [{ type: "text", value: "왜 이거 골랐어?" }, ...facts], evidence_ids: [] }] }, c).ok).toBe(false);
+    expect(validateOpening({ utterances: [{ speaker_id: eaten.id, parts: [{ type: "text", value: "왜?" }, facts[1]], evidence_ids: [] }] }, c).ok).toBe(false);
+  });
+
   it("rejects numbers written as text, unknown facts, other witnesses' facts and banned words", () => {
     const bad = (parts: unknown[]) => validateOpening({ utterances: [{ speaker_id: eaten.id, parts, evidence_ids: [] }] }, c);
     expect(bad([{ type: "text", value: "나 500kcal야" }]).ok).toBe(false);
