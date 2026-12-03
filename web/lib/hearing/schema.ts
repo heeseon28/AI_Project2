@@ -1,0 +1,143 @@
+// 메뉴 청문회 입출력 계약 (PRD_MENU_HEARING.md 5·6절).
+// 숫자·메뉴 이름은 LLM이 쓰지 않는다: 말풍선은 text / fact / menu 조각이고, fact·menu는 서버 스냅샷으로 바꿔 보여 준다.
+import { z } from "zod";
+import type { Meal, Nutrients } from "@/lib/types";
+
+export const SCHEMA_VERSION = "1";
+export const PROMPT_VERSION = "1";
+/** 외부 AI로 보내는 항목 안내의 버전. 보내는 항목이 바뀌면 올려서 다시 동의받는다 */
+export const CONSENT_VERSION = "1";
+
+export type Role = "staple" | "main" | "side" | "soup" | "drink" | "unknown";
+export type Relation = "replace" | "accompany" | "unknown";
+export type MenuInfo = Nutrients & { id: number; name: string; role: Role; relation: Relation };
+/** 식단표에 있었지만 기록에 없는 메뉴를 사용자가 확인한 결과 */
+export const OFFERED_STATUS = ["not_eaten", "eaten_unlogged", "unavailable", "unknown"] as const;
+export type OfferedStatus = (typeof OFFERED_STATUS)[number];
+
+export type WitnessKind = "challenge_eaten" | "ask_choice" | "challenge_absent" | "supplement";
+export type Witness = {
+  id: string; // speaker_id
+  kind: WitnessKind;
+  menuRef: string; // "m12"
+  facts: string[]; // 이 증인이 인용할 수 있는 fact id
+  withdrawn?: boolean; // 품절·먹기 어려움으로 항의 철회
+};
+
+export const DECISIONS = ["choice_respected", "alternative_available", "claim_withdrawn", "insufficient_context", "correction_needed"] as const;
+export type Decision = (typeof DECISIONS)[number];
+export const ACTIONS = ["keep_choice", "edit_log", "next_menu", "none"] as const;
+export type ActionId = (typeof ACTIONS)[number];
+
+export const REASONS = ["tasty", "hungry", "no_time", "sold_out", "hard_to_eat", "other"] as const;
+export type ReasonCode = (typeof REASONS)[number];
+export const REASON_LABEL: Record<ReasonCode, string> = {
+  tasty: "맛있어서",
+  hungry: "배가 고파서",
+  no_time: "시간이 없어서",
+  sold_out: "품절이라서",
+  hard_to_eat: "먹기 어려운 메뉴라서",
+  other: "직접 말하기",
+};
+
+/** 서버가 계산해 고정한 사건 기록. 화면과 LLM 모두 이것만 본다 */
+export type HearingCase = {
+  example: boolean;
+  date: string;
+  meal: Meal;
+  complete: boolean; // 이 기록이 그 끼니에 먹은 전부라고 확인했는가
+  lowIntake: boolean; // 기록상 오늘 섭취가 적다: 저열량 메뉴가 몰아붙이지 않는다
+  witnesses: Witness[];
+  facts: Record<string, string>; // fact id → 화면 문구 (숫자 포함)
+  menus: Record<string, string>; // menu ref → 메뉴 이름
+  actions: ActionId[]; // 판결이 고를 수 있는 다음 행동
+};
+
+export type Part = { type: "text"; value: string } | { type: "fact"; id: string } | { type: "menu"; id: string };
+export type Utterance = { speaker_id: string; parts: Part[]; evidence_ids: string[] };
+export type Opening = { utterances: Utterance[] };
+export type Verdict = { utterances: Utterance[]; decision_code: Decision; action_id: ActionId };
+
+const PartSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), value: z.string().max(120) }),
+  z.object({ type: z.literal("fact"), id: z.string().max(40) }),
+  z.object({ type: z.literal("menu"), id: z.string().max(20) }),
+]);
+const UtteranceSchema = z.object({
+  speaker_id: z.string().max(40),
+  parts: z.array(PartSchema).min(1).max(12),
+  evidence_ids: z.array(z.string().max(40)).max(6).default([]),
+});
+
+export const JUDGE = "judge";
+const MAX_BUBBLE = 100; // 바꾼 뒤 말풍선 글자 수
+const MAX_VERDICT = 160;
+// 숫자·단위는 fact 조각으로만 (모델이 수치를 다시 쓰지 못하게)
+const NUMERIC = /[0-9０-９]|kcal|칼로리|킬로|그램|밀리|%|퍼센트|인분|\bmg\b|\bg\b/i;
+// 사람을 비난하거나 몸·굶기를 말하는 표현 (PRD 9절). 걸리면 응답 전체를 버리고 기본 대사로
+const BANNED = /비만|뚱뚱|돼지|살찌|살쪄|살 ?빼|다이어트 ?실패|의지력|한심|굶어|굶으|굶기|굶자|운동으로 ?만회|운동해|폭식|게으|못생|체중|몸무게|질병|당뇨|죽어|죽을|멍청|바보|실패했/;
+
+/** 조각을 화면 문구로 바꾼다 */
+export function render(parts: Part[], c: Pick<HearingCase, "facts" | "menus">): string {
+  return parts.map((p) => (p.type === "text" ? p.value : p.type === "fact" ? (c.facts[p.id] ?? "") : (c.menus[p.id] ?? ""))).join("");
+}
+
+/** 한 말풍선 검사. 문제가 있으면 이유를 돌려준다 */
+function checkUtterance(u: Utterance, c: HearingCase, allowedSpeakers: Set<string>, max: number): string | null {
+  if (!allowedSpeakers.has(u.speaker_id)) return `speaker:${u.speaker_id}`;
+  const w = c.witnesses.find((x) => x.id === u.speaker_id);
+  const citable = new Set(w ? w.facts : Object.keys(c.facts)); // 판사는 모든 사실을 인용할 수 있다
+  for (const p of u.parts) {
+    if (p.type === "text") {
+      if (NUMERIC.test(p.value)) return "number_in_text";
+      if (BANNED.test(p.value)) return "banned";
+    }
+    if (p.type === "fact" && !citable.has(p.id)) return `fact:${p.id}`;
+    if (p.type === "menu" && !(p.id in c.menus)) return `menu:${p.id}`;
+  }
+  for (const id of u.evidence_ids) if (!citable.has(id)) return `evidence:${id}`;
+  const text = render(u.parts, c).trim();
+  if (!text) return "empty";
+  if (text.length > max) return "too_long";
+  return null;
+}
+
+type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** 증언 응답 검증: 증인마다 많아야 하나, 철회하지 않은 증인만 */
+export function validateOpening(raw: unknown, c: HearingCase): Checked<Opening> {
+  const r = z.object({ utterances: z.array(UtteranceSchema).min(1).max(3) }).safeParse(raw);
+  if (!r.success) return { ok: false, error: "shape" };
+  const speakers = new Set(c.witnesses.filter((w) => !w.withdrawn).map((w) => w.id));
+  const seen = new Set<string>();
+  for (const u of r.data.utterances) {
+    const e = checkUtterance(u, c, speakers, MAX_BUBBLE);
+    if (e) return { ok: false, error: e };
+    if (seen.has(u.speaker_id)) return { ok: false, error: "duplicate_speaker" };
+    seen.add(u.speaker_id);
+  }
+  return { ok: true, value: r.data };
+}
+
+/** 판결 응답 검증: 재반박 최대 2개(증인) + 판사 한 마디, 결정·행동은 서버가 허용한 것만 */
+export function validateVerdict(raw: unknown, c: HearingCase, decisions: Decision[]): Checked<Verdict> {
+  const r = z
+    .object({
+      utterances: z.array(UtteranceSchema).min(1).max(3),
+      decision_code: z.enum(DECISIONS),
+      action_id: z.enum(ACTIONS),
+    })
+    .safeParse(raw);
+  if (!r.success) return { ok: false, error: "shape" };
+  const v = r.data;
+  if (!decisions.includes(v.decision_code)) return { ok: false, error: `decision:${v.decision_code}` };
+  if (v.action_id !== "none" && !c.actions.includes(v.action_id)) return { ok: false, error: `action:${v.action_id}` };
+  const judge = v.utterances.filter((u) => u.speaker_id === JUDGE);
+  if (judge.length !== 1 || v.utterances.at(-1)?.speaker_id !== JUDGE) return { ok: false, error: "judge_last" };
+  const witnesses = new Set(c.witnesses.map((w) => w.id)); // 철회한 증인도 "철회할게"라고 말할 수 있다
+  for (const u of v.utterances) {
+    const e = u.speaker_id === JUDGE ? checkUtterance(u, c, new Set([JUDGE]), MAX_VERDICT) : checkUtterance(u, c, witnesses, MAX_BUBBLE);
+    if (e) return { ok: false, error: e };
+  }
+  return { ok: true, value: v };
+}

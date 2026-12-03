@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { addDays, kstDate, weekStart } from "@/lib/date";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { MenuRegister, WeeklyMenuEditor, type Row } from "./MenuAdmin";
+import { HearingRoles, type RoleRow } from "./HearingRoles";
 import { Loading } from "@/app/_components/Char";
 
 export const metadata: Metadata = { title: "식단표 관리" };
@@ -22,7 +23,7 @@ async function AdminMenu() {
   const supabase = await createClient();
   const today = kstDate();
   const days = Array.from({ length: 14 }, (_, i) => addDays(weekStart(today), i)); // 이번 주 + 다음 주
-  const [{ data: menus }, { data: rows }] = await Promise.all([
+  const [{ data: menus }, { data: rows }, { data: roles }] = await Promise.all([
     supabase.from("menus").select("name").order("name").returns<{ name: string }[]>(),
     supabase
       .from("weekly_menu")
@@ -34,6 +35,8 @@ async function AdminMenu() {
       .order("corner")
       .order("id")
       .returns<Row[]>(),
+    // 0003_hearing.sql 실행 전이면 에러 → 역할 칸을 숨긴다
+    supabase.from("menus").select("id, name, hearing_role, hearing_relation").order("name").returns<RoleRow[]>(),
   ]);
 
   return (
@@ -41,6 +44,7 @@ async function AdminMenu() {
       <h1 className="text-xl font-bold">식단표 관리</h1>
       <WeeklyMenuEditor menus={menus?.map((m) => m.name) ?? []} rows={rows ?? []} days={days} today={today} />
       <MenuRegister />
+      {roles && <HearingRoles menus={roles} />}
     </>
   );
 }

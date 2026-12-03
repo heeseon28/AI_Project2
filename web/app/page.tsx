@@ -73,6 +73,13 @@ async function Home() {
                   {l.meal_items.map((i) => (i.portion === 1 ? i.menu.name : `${i.menu.name} ${i.portion}인분`)).join(", ")}
                 </span>
                 <Link
+                  href={`/log/${l.id}/hearing`}
+                  aria-label={`${MEAL_LABEL[m]} 메뉴 청문회`}
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand"
+                >
+                  청문회
+                </Link>
+                <Link
                   href={`/log/${l.id}`}
                   aria-label={`${MEAL_LABEL[m]} 기록 수정`}
                   className="-mr-3 inline-flex min-h-11 shrink-0 items-center px-3 text-gray-500 underline"
@@ -191,6 +198,9 @@ function Intro() {
         ))}
       </div>
 
+      <Link href="/hearing" className="card flex items-center justify-center gap-2 rounded-2xl p-3.5 font-semibold">
+        <Char name="kurimanju-tea" size={32} /> 예시 식사로 메뉴 청문회 보기
+      </Link>
       <Link href="/login" className="card block rounded-2xl p-3.5 text-center font-semibold">
         로그인하고 기록 저장하기
       </Link>

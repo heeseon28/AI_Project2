@@ -104,3 +104,21 @@ export async function deleteWeeklyMenu(id: number): Promise<Result> {
   if (error) return failed(error);
   return done("식단표에서 뺐어요.");
 }
+
+const RoleInput = z.object({
+  id: z.coerce.number().int().positive(),
+  hearing_role: z.enum(["staple", "main", "side", "soup", "drink", "unknown"]),
+  hearing_relation: z.enum(["replace", "accompany", "unknown"]),
+});
+
+/** 메뉴 청문회의 열량 비교에 쓰는 역할을 고친다 (0003). */
+export async function setHearingRole(form: FormData): Promise<void> {
+  const d = RoleInput.safeParse(Object.fromEntries(form));
+  if (!d.success) return;
+  const db = await adminDb();
+  if (!db) return;
+  const { id, ...role } = d.data;
+  const { error } = await db.from("menus").update(role).eq("id", id);
+  if (error) failed(error);
+  else done("");
+}

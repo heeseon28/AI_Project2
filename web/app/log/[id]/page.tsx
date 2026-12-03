@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { kstDate } from "@/lib/date";
@@ -45,6 +46,9 @@ async function EditLog({ params }: { params: Promise<{ id: string }> }) {
           {kstDate(new Date(log.eaten_at))} {MEAL_LABEL[log.meal]} 기록이에요. 바꾼 뒤 저장을 눌러 주세요.
         </p>
       </div>
+      <Link href={`/log/${log.id}/hearing`} className="card block rounded-2xl p-3 text-center text-sm font-semibold">
+        이 식사로 메뉴 청문회 열기
+      </Link>
       <EditForm log={log} menus={menuRes.data ?? []} />
     </>
   );
