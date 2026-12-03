@@ -63,7 +63,7 @@ export function LogForm({
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [picks, setPicks] = useState<Record<number, Pick>>({});
   // r: 이 예측을 낸 영역 객체. 영역을 옮기면 새 객체가 되므로 r이 다르면 "다시 인식 중"이다
-  const [preds, setPreds] = useState<Record<number, { r: Region; pred: Prediction }>>({});
+  const [preds, setPreds] = useState<Record<number, { r: Region; pred: Prediction; version: string }>>({});
   const [ai, setAi] = useState<AiState>("idle");
   // 사진을 올렸을 때 자동으로 깐 칸 (lib/propose.ts). 안내 문구와 "모두 지우기"에 쓴다
   const [proposed, setProposed] = useState<{ source: Proposal["source"]; count: number } | null>(null);
@@ -99,7 +99,7 @@ export function LogForm({
     predict(crops, todayClasses)
       .then((res) => {
         if (stale || !res) return;
-        setPreds((p) => ({ ...p, ...Object.fromEntries(todo.map((r, i) => [r.id, { r, pred: res.predictions[i] }])) }));
+        setPreds((p) => ({ ...p, ...Object.fromEntries(todo.map((r, i) => [r.id, { r, pred: res.predictions[i], version: res.modelVersion }])) }));
         setPicks((p) => {
           const next = { ...p };
           todo.forEach((r, i) => {
@@ -257,11 +257,19 @@ export function LogForm({
   };
   const byId = new Map(menus.map((m) => [m.id, m]));
   const nutrientsOf = (p: Pick | undefined): Nutrients | undefined => p?.food ?? (p?.menuId != null ? byId.get(p.menuId) : undefined);
+  // 지금 칸 모양에서 낸 CNN top-1. 수정률 집계용으로 같이 저장한다 (칸을 옮긴 뒤 아직 다시 인식 중이면 뺀다)
+  const predOf = (r: Region) => {
+    const e = preds[r.id];
+    if (!e || e.r !== r) return undefined;
+    const top = e.pred.top3[0];
+    return { menu_id: byClass.get(top.classId) ?? null, confidence: top.prob, model_version: e.version };
+  };
   const chosen = regions.flatMap((r): { menu: Nutrients; portion: number; item: Parameters<typeof saveMeal>[0]["items"][number] }[] => {
     const p = picks[r.id];
-    if (p?.food) return [{ menu: p.food, portion: p.portion, item: { food_code: p.food.code, portion: p.portion } }];
+    const pred = predOf(r);
+    if (p?.food) return [{ menu: p.food, portion: p.portion, item: { food_code: p.food.code, portion: p.portion, pred } }];
     const m = p?.menuId != null ? byId.get(p.menuId) : undefined;
-    return m ? [{ menu: m, portion: p.portion, item: { menu_id: m.id, portion: p.portion } }] : [];
+    return m ? [{ menu: m, portion: p.portion, item: { menu_id: m.id, portion: p.portion, pred } }] : [];
   });
   const total = sumItems(chosen);
   const open = regions.filter((r) => !nutrientsOf(picks[r.id])); // 아직 메뉴를 안 고른 칸

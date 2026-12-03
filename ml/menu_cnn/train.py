@@ -11,6 +11,7 @@
 NVIDIA GPU PC(RTX 4060 Ti에서 1·2단계 약 30분) 또는 Colab GPU에서 돌린다 (README.md). 8GB 맥은 swap 때문에 너무 느리다.
 """
 import argparse
+import datetime
 import json
 import random
 import time
@@ -305,7 +306,8 @@ def export(a):
     same = bool((ref.argmax(1) == got.argmax(1)).all())
     print(f"ONNX {path} ({path.stat().st_size / 1e6:.1f} MB): max |diff| {diff:.2e}, top-1 일치 {same}")
     assert diff <= 1e-4 and same, "PyTorch와 ONNX 출력이 다름 → 배포 보류"
-    path.with_suffix(".labels.json").write_text(json.dumps({"model_version": path.stem, "num_classes": n, "labels": labels(), "threshold": a.threshold}, ensure_ascii=False, indent=1), encoding="utf-8")
+    path.with_suffix(".labels.json").write_text(json.dumps({"model_version": f"{path.stem}@{datetime.date.today()}",  # predictions.model_version: 버전별 수정률을 나눠 볼 수 있게
+                                                      "num_classes": n, "labels": labels(), "threshold": a.threshold}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -7,10 +7,14 @@ import { createClient, getSession, supabaseConfigured } from "@/lib/supabase/ser
 import type { Food } from "@/lib/types";
 
 const portion = z.number().positive().max(3);
+// 그 칸의 CNN top-1 (predictions 테이블, 사용자 수정률 집계용). 클래스에 연결된 메뉴가 없으면 menu_id null
+const pred = z
+  .object({ menu_id: z.number().int().positive().nullable(), confidence: z.number().min(0).max(1), model_version: z.string().min(1).max(60) })
+  .optional();
 // 칸마다 메뉴 id 또는 식약처 음식 코드("기타 · 직접 입력") 중 하나
 const Item = z.union([
-  z.object({ menu_id: z.number().int().positive(), portion }),
-  z.object({ food_code: z.string().min(1).max(40), portion }),
+  z.object({ menu_id: z.number().int().positive(), portion, pred }),
+  z.object({ food_code: z.string().min(1).max(40), portion, pred }),
 ]);
 const Input = z.object({
   meal: z.enum(["breakfast", "lunch", "dinner"]),
@@ -45,14 +49,24 @@ export async function saveMeal(input: z.infer<typeof Input>): Promise<string | v
     return SAVE_FAILED;
   }
 
-  const { error: itemsError } = await session.supabase
+  const { data: items, error: itemsError } = await session.supabase
     .from("meal_items")
-    .insert(parsed.data.items.map((i, k) => ({ menu_id: ids[k].data as number, portion: i.portion, meal_log_id: log.id })));
+    .insert(parsed.data.items.map((i, k) => ({ menu_id: ids[k].data as number, portion: i.portion, meal_log_id: log.id })))
+    .select("id"); // 넣은 순서대로 돌아온다
   if (itemsError) {
     console.error("meal_items insert", itemsError);
     const { error: undoError } = await session.supabase.from("meal_logs").delete().eq("id", log.id); // 빈 기록이 남지 않게
     if (undoError) console.error("meal_logs rollback", log.id, undoError);
     return SAVE_FAILED;
+  }
+
+  // 예측 기록은 수정률 집계용이라, 실패해도 사용자의 식사 기록은 살린다 (로그로 알 수 있게 남긴다)
+  const preds = parsed.data.items.flatMap((i, k) =>
+    i.pred ? [{ meal_item_id: items[k].id, predicted_menu_id: i.pred.menu_id, confidence: i.pred.confidence, model_version: i.pred.model_version }] : [],
+  );
+  if (preds.length) {
+    const { error: predError } = await session.supabase.from("predictions").insert(preds);
+    if (predError) console.error("predictions insert", log.id, predError);
   }
   redirect("/");
 }

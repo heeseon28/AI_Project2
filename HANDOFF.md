@@ -92,6 +92,17 @@ $P train.py export --data $D --ckpt runs/mnv3_k71/best.pt --out runs/mnv3_k71/me
      - 다시 잴 때는 `/dev/propose`(개발 서버)를 쓰거나, 사진을 긴 변 384로 줄여 `proposeBoxes`를 node에서 직접 돌린다.
    - 나중에 학습한 검출 모델(SSDLite 등)로 바꿀 때는 `proposeBoxes(사진) → 박스[]` 자리만 바꾸면 된다.
 6. **Task 4**: 팀 외 5명 실사용, 폰 2종 추론 시간, 사용자 수정률, 최종 보고서.
+   - 수정률은 `predictions`로 잰다. 저장할 때 칸마다 CNN top-1(메뉴, 확률, `model_version`)이 같이 들어간다. 기록을 나중에 고쳐도 같은 행을 비교하므로 고친 것까지 센다. SQL Editor에서 실행한다:
+     ```sql
+     select p.model_version,
+            count(*) as 칸,
+            avg((i.menu_id is distinct from p.predicted_menu_id)::int) as 수정률,
+            avg((i.menu_id is distinct from p.predicted_menu_id)::int) filter (where p.confidence >= 0.85) as 자동선택_수정률
+     from predictions p join meal_items i on i.id = p.meal_item_id
+     group by 1 order by 1;
+     ```
+     - `predicted_menu_id`가 null이면 모델 클래스에 연결된 메뉴가 없는 경우다. 무엇을 골라도 수정으로 센다.
+     - 0.85는 식단표가 없을 때의 τ다. 식단표가 있으면 τ가 0.95라서 대략적인 값이다.
 
 ## 6. 함정
 - **Windows**:
