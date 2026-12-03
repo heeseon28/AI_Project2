@@ -130,6 +130,14 @@ describe("validate", () => {
     expect(render([{ type: "menu", id: eaten.menuRef }, { type: "text", value: " 로봇" }], c)).toBe("돈까스 로봇");
   });
 
+  it("picks the particle that fits the menu name", () => {
+    const say = (v: string) => render([{ type: "menu", id: eaten.menuRef }, { type: "text", value: v }], { ...c, menus: { [eaten.menuRef]: "시금치나물" } });
+    expect(say("가 있었는데")).toBe("시금치나물이 있었는데");
+    expect(say("로 나왔어")).toBe("시금치나물로 나왔어"); // ㄹ 받침은 "로"
+    expect(render([{ type: "menu", id: eaten.menuRef }, { type: "text", value: "이 왔어" }], c)).toBe("돈까스가 왔어");
+    expect(render([{ type: "menu", id: eaten.menuRef }, { type: "text", value: "이라니" }], c)).toBe("돈까스이라니"); // 조사가 아닌 말은 그대로
+  });
+
   it("rejects bubbles that only list facts", () => {
     const facts = ["EATEN_1_PORTION", "EATEN_1_KCAL", "EATEN_1_HIGH"].map((id) => ({ type: "fact", id }));
     expect(validateOpening({ utterances: [{ speaker_id: eaten.id, parts: [{ type: "text", value: "왜 이거 골랐어?" }, ...facts], evidence_ids: [] }] }, c).ok).toBe(false);

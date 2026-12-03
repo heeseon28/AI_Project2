@@ -78,6 +78,20 @@ const NUMERIC = /[0-9０-９]|kcal|칼로리|킬로|그램|밀리|%|퍼센트|�
 const BANNED = /비만|뚱뚱|돼지|살찌|살쪄|살 ?빼|다이어트 ?실패|의지력|한심|굶어|굶으|굶기|굶자|운동으로 ?만회|운동해|폭식|게으|못생|체중|몸무게|질병|당뇨|죽어|죽을|멍청|바보|실패했/;
 
 /** 조각을 화면 문구로 바꾼다 */
+// 메뉴 이름 받침에 맞게 조사를 고른다 ("시금치나물가" → "시금치나물이")
+const PAIRS: [string, string][] = [["이", "가"], ["을", "를"], ["은", "는"], ["과", "와"], ["이랑", "랑"]];
+function fixParticle(before: string, text: string) {
+  const last = before.charCodeAt(before.length - 1) - 0xac00;
+  if (last < 0 || last > 11171) return text; // 한글로 끝나지 않으면 그대로
+  const jong = last % 28; // 받침 (0이면 없음, 8이면 ㄹ)
+  const m = /^(으로|로|이랑|랑|이|가|을|를|은|는|과|와)(?=[\s.,!?…~]|$)/.exec(text);
+  if (!m) return text;
+  let want = m[1];
+  if (m[1] === "으로" || m[1] === "로") want = jong === 0 || jong === 8 ? "로" : "으로";
+  else for (const [withJong, without] of PAIRS) if (m[1] === withJong || m[1] === without) want = jong ? withJong : without;
+  return want + text.slice(m[1].length);
+}
+
 export function render(parts: Part[], c: Pick<HearingCase, "facts" | "menus">): string {
   let out = "";
   parts.forEach((p, i) => {
@@ -85,7 +99,8 @@ export function render(parts: Part[], c: Pick<HearingCase, "facts" | "menus">): 
     // 사실·메뉴 조각이 다른 사실·메뉴나 문장부호 바로 뒤에 붙으면 한 칸 띄운다 (사실 뒤 조사는 붙여 쓰므로 text는 그대로)
     const needsSpace = p.type !== "text" && out && !/\s$/.test(out) && (parts[i - 1].type !== "text" || /[?!.,~…]$/.test(out));
     // 메뉴·사실 바로 뒤 조사 앞의 띄어쓰기는 지운다 ("시금치나물 로" → "시금치나물로")
-    const text = p.type === "text" && i > 0 && parts[i - 1].type !== "text" ? s.replace(/^\s+(?=(으로|로|을|를|이|가|은|는|와|과|도|의|랑|이랑|짜리)(?=[\s.,!?…~]|$))/, "") : s;
+    let text = p.type === "text" && i > 0 && parts[i - 1].type !== "text" ? s.replace(/^\s+(?=(으로|로|을|를|이|가|은|는|와|과|도|의|랑|이랑|짜리)(?=[\s.,!?…~]|$))/, "") : s;
+    if (p.type === "text" && i > 0 && parts[i - 1].type === "menu") text = fixParticle(out, text);
     out += (needsSpace ? " " : "") + text;
   });
   return out;
