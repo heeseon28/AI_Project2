@@ -81,7 +81,7 @@ export function Courtroom(props: Props) {
   return (
     <div className="space-y-4">
       {!view && (props.demo ? <DemoStart busy={busy} onOpen={() => open({}, true)} /> : <PrepForm prep={props.prep} busy={busy} onOpen={open} />)}
-      {view && <Hearing view={view} busy={busy} demo={!!props.demo} onDefend={defend} mealLogId={props.prep?.mealLogId} />}
+      {view && <Hearing view={view} busy={busy} demo={!!props.demo} onDefend={defend} onRestart={() => setView(null)} mealLogId={props.prep?.mealLogId} />}
       {error && (
         <p role="alert" className="card rounded-2xl p-3 text-sm text-red-700">
           {ERROR_LABEL[error] ?? "잠시 문제가 생겼어요. 다시 시도해 주세요."}
@@ -200,12 +200,14 @@ function Hearing({
   demo,
   mealLogId,
   onDefend,
+  onRestart,
 }: {
   view: HearingView;
   busy: boolean;
   demo: boolean;
   mealLogId?: number;
   onDefend: (r: ReasonCode | null, target: string | null, text?: string) => void;
+  onRestart: () => void;
 }) {
   const active = view.case.witnesses.filter((w) => !w.withdrawn || view.verdict);
   const [reason, setReason] = useState<ReasonCode | null>(null);
@@ -295,6 +297,10 @@ function Hearing({
                   );
                 })}
             </div>
+            {/* 판결 뒤 같은 식사로 새 회차 (하루 5번 제한은 그대로) */}
+            <button type="button" onClick={onRestart} className="block w-full text-sm text-gray-600 underline">
+              {demo ? "예시 청문회 다시 보기" : "이 식사로 청문회 다시 열기"}
+            </button>
             {demo && (
               <Link href="/login?next=/log/new" className="block text-sm underline">
                 내 식사로 청문회 열기
