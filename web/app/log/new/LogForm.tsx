@@ -17,7 +17,7 @@ type AiState = "idle" | "loading" | "ready" | "failed";
 const AI_BADGE: Record<AiState, [string, string]> = {
   idle: ["AI 인식", "bg-gray-100 text-gray-700"],
   loading: ["AI 모델 불러오는 중", "bg-gray-100 text-gray-700"],
-  ready: ["AI 인식 · 브라우저에서 실행", "bg-emerald-100 text-emerald-900"],
+  ready: ["AI 인식 · 브라우저에서 실행", "bg-brand-soft text-brand"],
   failed: ["AI 모델 불러오기 실패 · 목록에서 고르기", "bg-amber-100 text-amber-900"],
 };
 // 칸 상태. 사진 속 네모와 목록 번호를 같은 색으로 칠하고, 목록에는 글자로도 적는다 (색만으로 구분하지 않게)
@@ -25,7 +25,7 @@ type Tone = "wait" | "check" | "ok";
 const TONE: Record<Tone, { box: string; badge: string; text: string }> = {
   wait: { box: "border-dashed border-white bg-black/10", badge: "bg-white text-gray-900 ring-1 ring-gray-300", text: "text-gray-500" },
   check: { box: "border-amber-400 bg-amber-400/15", badge: "bg-amber-400 text-gray-900", text: "text-amber-800" },
-  ok: { box: "border-emerald-500 bg-emerald-500/10", badge: "bg-emerald-600 text-white", text: "text-emerald-700" },
+  ok: { box: "border-brand bg-brand/10", badge: "bg-brand text-white", text: "text-brand" },
 };
 type Drag =
   | { mode: "draw"; ax: number; ay: number }
@@ -35,7 +35,7 @@ const MIN_DRAG = 0.02; // 이보다 짧게 끌면 탭으로 보고 영역을 만
 const MIN_BOX = 0.05; // 한쪽이 이보다 좁으면 스크롤하려던 손짓으로 보고 영역을 만들지 않는다
 const MAX_REGIONS = 12; // saveMeal이 받는 최대 칸 수
 const CHIP = "min-h-11 rounded-full border px-3 text-sm";
-const FILE_BUTTON = "cursor-pointer rounded-xl focus-within:ring-2 focus-within:ring-emerald-500 focus-within:ring-offset-2";
+const FILE_BUTTON = "cursor-pointer rounded-xl focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2";
 
 export function LogForm({
   menus,
@@ -296,9 +296,9 @@ export function LogForm({
   return (
     <div className="space-y-4">
       {!loggedIn && !photo && (
-        <div className="flex items-center gap-3 rounded-2xl border p-4 text-sm">
+        <div className="flex items-center gap-3 card p-4 text-sm">
           <p className="flex-1">저장하려면 사진을 찍기 전에 로그인해 주세요. 로그인 없이도 인식은 해 볼 수 있어요.</p>
-          <Link href="/login?next=/log/new" className="flex min-h-11 shrink-0 items-center rounded-xl bg-black px-4 text-white">
+          <Link href="/login?next=/log/new" className="flex min-h-11 shrink-0 items-center rounded-xl bg-brand px-4 text-white">
             로그인
           </Link>
         </div>
@@ -314,7 +314,7 @@ export function LogForm({
               setPreds({}); // 식단표 가산점이 바뀌므로 다시 인식한다
             }}
             aria-pressed={m === meal}
-            className={`min-h-11 rounded-full border px-4 text-sm ${m === meal ? "bg-black text-white" : ""}`}
+            className={`min-h-11 rounded-full border px-4 text-sm ${m === meal ? "bg-brand text-white" : ""}`}
           >
             {MEAL_LABEL[m]}
           </button>
@@ -355,7 +355,7 @@ export function LogForm({
                 </div>
               );
             })}
-            {draft && <div className="absolute border-2 border-dashed border-emerald-600" style={box(draft)} />}
+            {draft && <div className="absolute border-2 border-dashed border-brand" style={box(draft)} />}
             {!regions.length && !draft && (
               <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-xl bg-black/60 p-3 text-center text-sm text-white">
                 음식마다 손가락으로 끌어서
@@ -390,7 +390,7 @@ export function LogForm({
       ) : (
         <div className="space-y-2 rounded-2xl border-2 border-dashed p-4 text-center">
           <p className="text-sm text-gray-500">식판 전체가 보이게 위에서 찍어 주세요. 사진은 서버로 보내지 않아요.</p>
-          <label className={`${FILE_BUTTON} block bg-black p-3 text-white`}>
+          <label className={`${FILE_BUTTON} block bg-brand p-3 text-white`}>
             카메라로 찍기
             {photoInput(true)}
           </label>
@@ -427,7 +427,7 @@ export function LogForm({
       )}
 
       {/* 2. AI 결과 영역 */}
-      <section className="space-y-3 rounded-2xl border p-4">
+      <section className="space-y-3 card p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">인식 결과</h2>
           <span role="status" className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${AI_BADGE[ai][1]}`}>
@@ -512,7 +512,7 @@ export function LogForm({
                           onClick={() => pickMenu(r.id, menuId!)}
                           aria-pressed={on}
                           aria-label={`${c.name}, 모델 예측 확률 ${pct}%${menuId == null ? ", 메뉴 목록에 없음" : ""}`}
-                          className={`${CHIP} ${on ? "bg-black text-white" : ""} disabled:opacity-40`}
+                          className={`${CHIP} ${on ? "bg-brand text-white" : ""} disabled:opacity-40`}
                         >
                           {c.name} {pct}%
                         </button>
@@ -528,7 +528,7 @@ export function LogForm({
                           onClick={() => pickMenu(r.id, m.id)}
                           aria-pressed={p.menuId === m.id}
                           aria-label={`${m.name}, 오늘 식단표`}
-                          className={`${CHIP} border-dashed ${p.menuId === m.id ? "bg-black text-white" : ""}`}
+                          className={`${CHIP} border-dashed ${p.menuId === m.id ? "bg-brand text-white" : ""}`}
                         >
                           {m.name} <span className="text-xs opacity-60">식단표</span>
                         </button>
@@ -556,7 +556,7 @@ export function LogForm({
                         onClick={() => update(r.id, { portion: v })}
                         aria-pressed={p.portion === v}
                         aria-label={`${v}인분`}
-                        className={`min-h-11 min-w-11 px-2 text-sm ${p.portion === v ? "bg-black text-white" : ""}`}
+                        className={`min-h-11 min-w-11 px-2 text-sm ${p.portion === v ? "bg-brand text-white" : ""}`}
                       >
                         {v}
                       </button>
@@ -612,7 +612,7 @@ export function LogForm({
           type="button"
           onClick={onSave}
           disabled={saving || !regions.length}
-          className="w-full rounded-xl bg-black p-3 text-center text-white disabled:opacity-40"
+          className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-40"
         >
           {saving ? "저장 중…" : regions.length ? `${regions.length}칸 기록 저장` : "칸을 그리면 저장할 수 있어요"}
         </button>
@@ -624,7 +624,7 @@ export function LogForm({
             onNavigate={(e) => {
               if (regions.length && !confirm("로그인 화면으로 가면 지금 사진과 칸이 사라져요. 갈까요?")) e.preventDefault();
             }}
-            className="block rounded-xl bg-black p-3 text-center text-white"
+            className="block rounded-xl bg-brand p-3 text-center text-white"
           >
             로그인하고 저장하기
           </Link>

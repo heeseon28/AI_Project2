@@ -11,9 +11,9 @@ export type Row = { id: number; date: string; meal: Meal; corner: string; menu: 
 const MEALS = Object.keys(MEAL_LABEL) as Meal[];
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 const dow = (d: string) => "일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()];
-const chip = (on: boolean) => `min-h-11 rounded-full border px-3 ${on ? "bg-black text-white" : ""}`;
+const chip = (on: boolean) => `min-h-11 rounded-full border px-3 ${on ? "bg-brand text-white" : ""}`;
 const input = "min-h-11 rounded-lg border px-2 text-base"; // 16px 미만이면 iPhone이 입력할 때 화면을 확대한다
-const button = "w-full rounded-xl bg-black p-3 text-center text-white disabled:opacity-40";
+const button = "w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-40";
 
 /** 날짜·끼니·코너를 한 번 고르고 그 칸의 메뉴 여러 개를 한꺼번에 넣는다. 아래 표는 고른 날짜가 있는 주를 보여 준다. */
 export function WeeklyMenuEditor({ menus, rows, days, today }: { menus: string[]; rows: Row[]; days: string[]; today: string }) {
@@ -55,7 +55,7 @@ export function WeeklyMenuEditor({ menus, rows, days, today }: { menus: string[]
 
   return (
     <>
-      <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border p-4 text-sm">
+      <form onSubmit={onSubmit} className="space-y-3 card p-4 text-sm">
         <h2 className="font-semibold">식단 넣기</h2>
         <div className="space-y-1" role="group" aria-label="날짜 (이번 주, 다음 주)">
           {[days.slice(0, 7), days.slice(7)].map((w) => (
@@ -66,7 +66,7 @@ export function WeeklyMenuEditor({ menus, rows, days, today }: { menus: string[]
                   type="button"
                   onClick={() => setDate(d)}
                   aria-pressed={d === date}
-                  className={`min-h-11 rounded-lg border text-xs ${d === date ? "bg-black text-white" : ""}`}
+                  className={`min-h-11 rounded-lg border text-xs ${d === date ? "bg-brand text-white" : ""}`}
                 >
                   {dow(d)} {md(d)}
                 </button>
@@ -128,7 +128,7 @@ export function WeeklyMenuEditor({ menus, rows, days, today }: { menus: string[]
         <p role="status">{msg}</p>
       </form>
 
-      <section className="space-y-3 rounded-2xl border p-4 text-sm">
+      <section className="space-y-3 card p-4 text-sm">
         <h2 className="font-semibold">{week[0] === days[0] ? "이번 주" : "다음 주"} 식단표</h2>
         {week.map((d) => (
           <div key={d} className="space-y-1">
@@ -205,7 +205,7 @@ export function MenuRegister() {
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border p-4 text-sm">
+    <section className="space-y-3 card p-4 text-sm">
       <h2 className="font-semibold">메뉴 등록</h2>
       <p className="text-gray-500">식단표에 넣을 메뉴가 목록에 없으면 먼저 등록해요. 식약처 음식 DB에서 고르면 1인분 영양값이 같이 들어가요.</p>
       {searching ? (

@@ -23,7 +23,7 @@ async function Dashboard() {
       <>
         <h1 className="text-xl font-bold">주간 분석</h1>
         <p className="text-sm text-gray-500">로그인하고 끼니를 기록하면 이번 주 영양 달성률, 최근 14일 칼로리, 다음 끼니 추천을 볼 수 있어요.</p>
-        <Link href="/login?next=/dashboard" className="block rounded-xl bg-black p-3 text-center text-white">
+        <Link href="/login?next=/dashboard" className="block rounded-xl bg-brand p-3 text-center text-white">
           로그인하기
         </Link>
       </>
@@ -35,9 +35,9 @@ async function Dashboard() {
       {week.history.some((d) => d.kcal > 0) ? (
         <WeekCharts week={week} />
       ) : (
-        <section className="space-y-3 rounded-2xl border p-4 text-sm">
+        <section className="space-y-3 card p-4 text-sm">
           <p>최근 14일 기록이 아직 없어요. 끼니를 기록하면 여기에 주간 달성률과 칼로리 차트가 생겨요.</p>
-          <Link href="/log/new" className="block rounded-xl bg-black p-3 text-center text-white">
+          <Link href="/log/new" className="block rounded-xl bg-brand p-3 text-center text-white">
             식판 찍어서 기록하기
           </Link>
         </section>

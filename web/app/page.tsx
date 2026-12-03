@@ -32,11 +32,11 @@ async function Home() {
         <p className="text-sm text-gray-500">식판을 찍으면 AI가 메뉴를 알아보고, 부족한 영양소를 채울 다음 끼니를 추천해요.</p>
       </section>
 
-      <Link href="/log/new" className="block rounded-xl bg-black p-3 text-center text-white">
+      <Link href="/log/new" className="block rounded-xl bg-brand p-3 text-center text-white">
         {nowLogged ? "식판 찍어서 기록하기" : `식판 찍어서 ${MEAL_LABEL[now]} 기록하기`}
       </Link>
 
-      <section className="rounded-2xl border p-4">
+      <section className="card p-4">
         <h2 className="mb-1 font-semibold">오늘 끼니</h2>
         <ul className="divide-y text-sm">
           {MEALS.flatMap((m) => {
@@ -68,7 +68,7 @@ async function Home() {
         </ul>
       </section>
 
-      <section className="space-y-2 rounded-2xl border p-4">
+      <section className="space-y-2 card p-4">
         <h2 className="font-semibold">
           오늘 달성률 <span className="text-xs font-normal text-gray-500">추정치</span>
         </h2>
@@ -100,7 +100,7 @@ async function Home() {
               </div>
               <div aria-hidden className="h-2 rounded bg-gray-200">
                 <div
-                  className={`h-2 rounded ${over ? "bg-amber-500" : k === "sodium" ? "bg-gray-400" : "bg-emerald-500"}`}
+                  className={`h-2 rounded ${over ? "bg-amber-500" : k === "sodium" ? "bg-gray-400" : "bg-brand"}`}
                   style={{ width: `${Math.min(100, ratio * 100)}%` }}
                 />
               </div>
@@ -118,28 +118,34 @@ async function Home() {
 function Intro() {
   return (
     <>
-      <section className="space-y-2 pt-6">
-        <h1 className="text-2xl font-bold">학식 코치</h1>
-        <p>KENTECH 학식 식판을 찍으면 AI가 메뉴를 알아보고, 이번 주 부족한 영양소를 채울 다음 끼니 메뉴를 추천해요.</p>
+      <section className="space-y-3 rounded-3xl bg-brand-soft p-5 pt-6">
+        <TrayMark />
+        <h1 className="text-3xl text-brand">학식 코치</h1>
+        <p className="text-gray-700">KENTECH 학식 식판을 찍으면 AI가 메뉴를 알아보고, 이번 주 부족한 영양소를 채울 다음 끼니 메뉴를 추천해요.</p>
+        <Link href="/log/new" className="block rounded-xl bg-brand p-3 text-center font-semibold text-white shadow-sm">
+          식판 찍어 보기
+        </Link>
+        <p className="text-center text-xs text-gray-600">로그인 없이 메뉴 인식과 영양 확인까지 해 볼 수 있어요.</p>
       </section>
-      <Link href="/log/new" className="block rounded-xl bg-black p-3 text-center text-white">
-        식판 찍어 보기
-      </Link>
-      <p className="text-center text-xs text-gray-500">로그인 없이 메뉴 인식과 영양 확인까지 해 볼 수 있어요.</p>
 
-      <ol className="space-y-2 rounded-2xl border p-4 text-sm">
-        <li>
-          <b>1. 찍기</b> 식판 사진을 찍고 음식마다 칸을 그려요.
-        </li>
-        <li>
-          <b>2. 인식</b> AI가 칸마다 메뉴 후보 3개와 예측 확률을 보여 줘요. 틀리면 눌러서 바꿔요.
-        </li>
-        <li>
-          <b>3. 기록·추천</b> 저장하면 오늘 달성률과 이번 주 부족분을 보고, 식단표에서 다음 끼니를 추천받아요.
-        </li>
+      <ol className="space-y-3 card p-4 text-sm">
+        {[
+          ["찍기", "식판 사진을 찍으면 음식 칸이 자동으로 그려져요. 틀린 칸은 고치면 돼요."],
+          ["인식", "AI가 칸마다 메뉴 후보 3개와 예측 확률을 보여 줘요. 틀리면 눌러서 바꿔요."],
+          ["기록·추천", "저장하면 오늘 달성률과 이번 주 부족분을 보고, 식단표에서 다음 끼니를 추천받아요."],
+        ].map(([title, body], i) => (
+          <li key={title} className="flex gap-3">
+            <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
+              {i + 1}
+            </span>
+            <p>
+              <b>{title}</b> {body}
+            </p>
+          </li>
+        ))}
       </ol>
 
-      <ul className="list-disc space-y-1 rounded-2xl border p-4 pl-8 text-sm text-gray-600">
+      <ul className="list-disc space-y-1 card p-4 pl-8 text-sm text-gray-600">
         <li>
           메뉴 인식은 우리 팀이 한국 음식·학식 사진으로 직접 학습한 <b>CNN</b>이 휴대폰 브라우저에서 바로 해요.
         </li>
@@ -151,5 +157,19 @@ function Intro() {
         로그인하고 기록 저장하기
       </Link>
     </>
+  );
+}
+
+/** 식판 모양 표시 (칸 다섯 개). 장식이라 화면 읽기에서는 뺀다 */
+function TrayMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 48 36" className="h-10 w-auto">
+      <rect x="1" y="1" width="46" height="34" rx="7" fill="#fff" stroke="var(--color-brand)" strokeWidth="2" />
+      <rect x="6" y="6" width="10" height="9" rx="3" fill="#f2b84b" />
+      <rect x="19" y="6" width="10" height="9" rx="3" fill="#e4572e" />
+      <rect x="32" y="6" width="10" height="9" rx="3" fill="#8bbf6a" />
+      <rect x="6" y="19" width="16" height="11" rx="4" fill="#efe7da" />
+      <rect x="26" y="19" width="16" height="11" rx="4" fill="#d98c4a" />
+    </svg>
   );
 }

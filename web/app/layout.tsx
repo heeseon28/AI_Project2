@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { Jua } from "next/font/google";
 import { Nav } from "./_components/Nav";
 import "./globals.css";
+
+// 제목용 둥근 한글 글꼴 (빌드 때 받아 같은 도메인에서 내준다)
+const jua = Jua({ weight: "400", subsets: ["latin"], variable: "--font-jua", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "학식 코치", template: "%s · 학식 코치" },
@@ -11,13 +15,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#f7f3ec",
   viewportFit: "cover", // iPhone 홈 인디케이터 영역은 하단 탭이 safe-area-inset-bottom만큼 비운다
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className="h-full antialiased">
+    <html lang="ko" className={`h-full antialiased ${jua.variable}`}>
       {/* 아래 여백 = 하단 탭 높이 + 홈 인디케이터. 마지막 내용과 footer가 탭에 가리지 않게 */}
       <body className="mx-auto flex min-h-full max-w-md flex-col px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))]">
         <main className="flex-1 space-y-4">{children}</main>

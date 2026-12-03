@@ -35,7 +35,7 @@ export function EditForm({ log, menus }: { log: Log; menus: { id: number; name: 
             type="button"
             onClick={() => setMeal(m)}
             aria-pressed={m === meal}
-            className={`min-h-11 rounded-full border px-4 text-sm ${m === meal ? "bg-black text-white" : ""}`}
+            className={`min-h-11 rounded-full border px-4 text-sm ${m === meal ? "bg-brand text-white" : ""}`}
           >
             {MEAL_LABEL[m]}
           </button>
@@ -47,7 +47,7 @@ export function EditForm({ log, menus }: { log: Log; menus: { id: number; name: 
           const p = items[it.id];
           const name = p.food ? p.food.name.replaceAll("_", " ") : (nameOf.get(p.menuId) ?? "메뉴");
           return (
-            <li key={it.id} className="space-y-2 rounded-2xl border p-3">
+            <li key={it.id} className="space-y-2 card p-3">
               <input type="hidden" name="item" value={it.id} />
               <input type="hidden" name={`portion_${it.id}`} value={p.portion} />
               {p.food && <input type="hidden" name={`food_${it.id}`} value={p.food.code} />}
@@ -100,7 +100,7 @@ export function EditForm({ log, menus }: { log: Log; menus: { id: number; name: 
                           onClick={() => update(it.id, { portion: v })}
                           aria-pressed={p.portion === v}
                           aria-label={`${v}인분`}
-                          className={`min-h-11 min-w-11 px-2 text-sm ${p.portion === v ? "bg-black text-white" : ""}`}
+                          className={`min-h-11 min-w-11 px-2 text-sm ${p.portion === v ? "bg-brand text-white" : ""}`}
                         >
                           {v}
                         </button>
@@ -149,7 +149,7 @@ export function EditForm({ log, menus }: { log: Log; menus: { id: number; name: 
           {saveError}
         </p>
       )}
-      <button disabled={busy || allRemoved} className="w-full rounded-xl bg-black p-3 text-center text-white disabled:opacity-40">
+      <button disabled={busy || allRemoved} className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-40">
         {saving ? "저장 중…" : "저장"}
       </button>
 

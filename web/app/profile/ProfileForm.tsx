@@ -31,13 +31,13 @@ export function ProfileForm({ profile: p }: { profile: Profile }) {
       }}
       className="space-y-4 text-sm"
     >
-      <div className="rounded-2xl border p-4">
+      <div className="card p-4">
         <fieldset className="space-y-2">
           <legend className="mb-2 font-semibold">기본 기준</legend>
           <p className="text-gray-500">고른 기준의 일반 성인 섭취 기준으로 하루 목표를 정해요. 체성분은 넣지 않아도 돼요.</p>
           <div className="grid grid-cols-2 gap-2">
             {BASES.map(([v, l]) => (
-              <label key={v} className="flex min-h-11 items-center gap-2 rounded-xl border p-3 text-base has-checked:border-black has-checked:font-semibold">
+              <label key={v} className="flex min-h-11 items-center gap-2 rounded-xl border p-3 text-base has-checked:border-brand has-checked:font-semibold">
                 <input type="radio" name="sex" value={v} defaultChecked={p.sex === v} required />
                 {l}
               </label>
@@ -46,7 +46,7 @@ export function ProfileForm({ profile: p }: { profile: Profile }) {
         </fieldset>
       </div>
 
-      <details open={p.weight_kg != null || p.body_fat_pct != null} className="space-y-3 rounded-2xl border p-4">
+      <details open={p.weight_kg != null || p.body_fat_pct != null} className="space-y-3 card p-4">
         <summary className="cursor-pointer py-3 font-semibold">개인 목표 (선택)</summary>
         <p className="text-gray-500">체중과 체지방률을 둘 다 넣으면 내 몸에 맞춘 목표로 바뀌어요. 둘 다 비우면 기본 기준을 써요.</p>
         <label className="block">
@@ -79,10 +79,10 @@ export function ProfileForm({ profile: p }: { profile: Profile }) {
         <p className="text-xs text-gray-500">체성분은 건강 정보예요. 본인만 볼 수 있고 다른 학생과 비교하지 않아요.</p>
       </details>
 
-      <button disabled={pending} className="w-full rounded-xl bg-black p-3 text-center text-white disabled:opacity-50">
+      <button disabled={pending} className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-50">
         {pending ? "저장 중…" : "저장"}
       </button>
-      <p role="status" className={result?.ok ? "text-emerald-700" : "text-red-600"}>
+      <p role="status" className={result?.ok ? "text-brand" : "text-red-600"}>
         {result?.text}
       </p>
     </form>

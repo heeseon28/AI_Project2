@@ -63,7 +63,7 @@ export function LoginForm({ next }: { next: string }) {
         </p>
       </div>
 
-      <button disabled={pending} className="w-full rounded-xl bg-black p-3 text-center text-white disabled:opacity-50">
+      <button disabled={pending} className="w-full rounded-xl bg-brand p-3 text-center text-white disabled:opacity-50">
         {pending ? "확인 중…" : signup ? "가입하고 시작하기" : "로그인"}
       </button>
       <p role="alert" className="text-sm text-red-600">

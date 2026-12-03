@@ -21,7 +21,7 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
     <>
       <h1 className="text-xl font-bold">관리자 전용</h1>
       <p className="text-sm text-gray-500">식단표 관리는 관리자 계정만 쓸 수 있어요.</p>
-      <Link href="/" className="block rounded-xl bg-black p-3 text-center text-white">
+      <Link href="/" className="block rounded-xl bg-brand p-3 text-center text-white">
         홈으로
       </Link>
     </>

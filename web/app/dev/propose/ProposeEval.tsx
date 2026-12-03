@@ -4,9 +4,9 @@
 // 정답: ml/data/kentech_labels.csv + kentech_other_boxes.csv의 모든 박스 (메뉴 구분 없이 "음식").
 // train 사진은 빠진 박스가 있어서 정밀도가 실제보다 낮게 나온다. 재현율과 대체 비율 위주로 본다.
 import { useState } from "react";
-import { DEFAULT_PROPOSE, matchCount, photoPixels, proposeBoxes, type Box, type ProposeOptions } from "@/lib/propose";
+import { DEFAULT_PROPOSE, matchCount, photoPixels, proposeBoxes, type Box, type Proposal, type ProposeOptions } from "@/lib/propose";
 
-type Row = { file: string; truth: number; pred: number; hit5: number; hit3: number; source: "auto" | "template" };
+type Row = { file: string; truth: number; pred: number; hit5: number; hit3: number; source: Proposal["source"] };
 
 /** file,group,x,y,w,h,menu → 파일 이름(경로 없이)별 박스. 좌표가 빈 줄(음식 없음)은 건너뛴다 */
 function parseLabels(texts: string[]) {
@@ -100,7 +100,7 @@ export function ProposeEval() {
         type="button"
         onClick={run}
         disabled={busy || !photos.length || !labels.size}
-        className="min-h-11 rounded-xl bg-black px-4 text-white disabled:opacity-40"
+        className="min-h-11 rounded-xl bg-brand px-4 text-white disabled:opacity-40"
       >
         {busy ? "도는 중…" : `평가 (라벨 있는 사진 ${photos.filter((f) => labels.has(f.name)).length}장)`}
       </button>

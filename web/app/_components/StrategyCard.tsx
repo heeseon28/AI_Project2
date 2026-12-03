@@ -44,7 +44,7 @@ export function StrategyCard({ week }: { week: WeekData }) {
   const short = result ? FILL_KEYS.filter((k) => result.deficit[k] >= 1) : [];
 
   return (
-    <section className="space-y-3 rounded-2xl border p-4">
+    <section className="space-y-3 card p-4">
       <h2 className="font-semibold">다음 끼니 추천</h2>
       {isUndereating(week.history, daily) && (
         <p className="rounded-lg bg-amber-100 p-2 text-sm text-amber-900">

@@ -28,7 +28,7 @@ async function Profile() {
       <h1 className="text-xl font-bold">내 정보</h1>
       <ProfileForm profile={p} />
 
-      <section className="rounded-2xl border p-4 text-sm">
+      <section className="card p-4 text-sm">
         <h2 className="mb-2 font-semibold">하루 목표 (추정)</h2>
         {t.note && <p className="mb-2 text-gray-500">{t.note}</p>}
         {t.bmr && <p>기초대사량 {Math.round(t.bmr)}kcal (Katch-McArdle)</p>}
@@ -40,7 +40,7 @@ async function Profile() {
         ))}
       </section>
 
-      <section className="space-y-3 rounded-2xl border p-4 text-sm">
+      <section className="space-y-3 card p-4 text-sm">
         <h2 className="font-semibold">계정</h2>
         <p className="break-all text-gray-500">{session.user.email}로 로그인했어요.</p>
         {p.role === "admin" && (
